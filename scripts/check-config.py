@@ -26,13 +26,6 @@ REQUIRED_Y = [
     "CONFIG_PACKAGE_luci-app-frpc",
     "CONFIG_PACKAGE_luci-app-passwall",
     "CONFIG_PACKAGE_sing-box",
-    "CONFIG_PACKAGE_kmod-amneziawg",
-    "CONFIG_PACKAGE_amneziawg-tools",
-    "CONFIG_PACKAGE_luci-proto-amneziawg",
-    "CONFIG_PACKAGE_kmod-crypto-lib-chacha20",
-    "CONFIG_PACKAGE_kmod-crypto-lib-chacha20poly1305",
-    "CONFIG_PACKAGE_kmod-crypto-lib-curve25519",
-    "CONFIG_PACKAGE_kmod-crypto-lib-poly1305",
     "CONFIG_PACKAGE_wpad-mbedtls",
     "CONFIG_PACKAGE_dnsmasq-full",
     "CONFIG_PACKAGE_px5g-mbedtls",
@@ -40,6 +33,9 @@ REQUIRED_Y = [
 
 FORBIDDEN = [
     "CONFIG_PACKAGE_kmod-wireguard",
+    "CONFIG_PACKAGE_kmod-amneziawg",
+    "CONFIG_PACKAGE_amneziawg-tools",
+    "CONFIG_PACKAGE_luci-proto-amneziawg",
     "CONFIG_PACKAGE_wireguard-tools",
     "CONFIG_PACKAGE_luci-proto-wireguard",
     "CONFIG_PACKAGE_luci-app-ddns",
