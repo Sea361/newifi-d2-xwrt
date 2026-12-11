@@ -1,0 +1,121 @@
+name: Build Newifi D2 (X-WRT)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: build-newifi-d2
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space (safe paths only)
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force 2>/dev/null || true
+          sudo apt-get clean
+          df -h
+
+      - name: Checkout build repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev libelf-dev python3 rsync unzip zlib1g-dev file wget curl ca-certificates squashfs-tools
+
+      - name: Clone X-WRT master and record commit
+        run: |
+          git clone --depth 1 https://github.com/x-wrt/x-wrt.git x-wrt
+          git -C x-wrt rev-parse HEAD | tee xwrt-commit.txt
+          git -C x-wrt log -1 --format='%H %ci %s'
+
+      - name: Add custom files and check shell syntax
+        run: |
+          cp -a files x-wrt/files
+          find x-wrt/files -type f | sort
+          sh -n x-wrt/files/etc/uci-defaults/99-newifi-d2-custom
+          python3 -m py_compile scripts/check-config.py scripts/verify-image.py
+
+      - name: Add Passwall and AmneziaWG feeds
+        run: |
+          cd x-wrt
+          {
+            echo 'src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main'
+            echo 'src-git passwall_luci https://github.com/Openwrt-Passwall/openwrt-passwall.git;main'
+            cat feeds.conf.default
+          } > feeds.conf.default.new && mv feeds.conf.default.new feeds.conf.default
+          echo 'src-git awg https://github.com/Slava-Shchipunov/awg-openwrt.git' >> feeds.conf.default
+          cat feeds.conf.default
+
+      - name: Update and install feeds
+        run: |
+          cd x-wrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Verify required feed packages exist
+        run: |
+          cd x-wrt
+          test -d package/feeds/passwall_luci/luci-app-passwall || { echo 'missing luci-app-passwall feed'; exit 1; }
+          test -d package/feeds/passwall_packages/sing-box || { echo 'missing sing-box feed'; exit 1; }
+          test -d package/feeds/awg/kmod-amneziawg || { echo 'missing kmod-amneziawg feed'; exit 1; }
+          test -d package/feeds/awg/amneziawg-tools || { echo 'missing amneziawg-tools feed'; exit 1; }
+          test -d package/feeds/awg/luci-proto-amneziawg || { echo 'missing luci-proto-amneziawg feed'; exit 1; }
+          ls package/feeds/packages/net/smartdns/Makefile package/feeds/packages/net/frp/Makefile
+          find feeds/luci package/feeds/luci -maxdepth 3 -name '*uqr*' -print || true
+          test -e feeds/luci/libs/luci-lib-uqr/Makefile -o -e package/feeds/luci/libs/luci-lib-uqr/Makefile || { echo 'WARNING: luci-lib-uqr not found in luci feed; AWG LuCI proto may fail'; }
+
+      - name: Load configuration and enforce contract
+        run: |
+          cp .config x-wrt/.config
+          cd x-wrt
+          make defconfig
+          cp .config ../defconfig-expanded.config
+          grep -E 'CONFIG_TARGET_ramips_mt7621_DEVICE_d-team_newifi-d2=|CONFIG_PACKAGE_sing-box=|CONFIG_PACKAGE_luci-app-passwall=|CONFIG_PACKAGE_kmod-amneziawg=' .config || true
+          python3 ../scripts/check-config.py .config
+
+      - name: Download sources
+        run: |
+          cd x-wrt
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+
+      - name: Build firmware
+        run: |
+          cd x-wrt
+          echo "$(nproc) thread compile"
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: List, checksum and verify image
+        run: |
+          ls -lh x-wrt/bin/targets/ramips/mt7621/
+          sha256sum x-wrt/bin/targets/ramips/mt7621/*d-team_newifi-d2* || true
+          python3 scripts/verify-image.py x-wrt/bin/targets/ramips/mt7621/
+
+      - name: Organize firmware artifacts
+        run: |
+          mkdir -p firmware
+          cp x-wrt/bin/targets/ramips/mt7621/*d-team_newifi-d2* firmware/ 2>/dev/null || true
+          cp x-wrt/bin/targets/ramips/mt7621/sha256sums firmware/ 2>/dev/null || true
+          cp x-wrt/bin/targets/ramips/mt7621/*.buildinfo firmware/ 2>/dev/null || true
+          cp x-wrt/bin/targets/ramips/mt7621/profiles.json firmware/ 2>/dev/null || true
+          cp xwrt-commit.txt defconfig-expanded.config firmware/
+          sha256sum firmware/* | tee firmware/SHA256SUMS.txt
+          ls -lh firmware/
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: newifi-d2-xwrt
+          path: firmware/
+          if-no-files-found: error

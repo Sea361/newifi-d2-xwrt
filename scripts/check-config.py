@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Enforce the Newifi D2 config contract after `make defconfig`.
+
+Usage: python3 scripts/check-config.py <expanded .config path>
+
+Fails (exit 1) with a clear message if:
+- more than one ramips/mt7621 device is selected, or d-team_newifi-d2 is not selected
+- a required package is not =y
+- a forbidden package is =y or =m
+This script reads the expanded config only. It does not edit anything.
+`kmod-sched-core` is intentionally NOT forbidden: it is a shared dependency.
+`ddns-scripts-*` is checked by prefix, not by an exhaustive list.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+REQUIRED_Y = [
+    "CONFIG_TARGET_ramips_mt7621_DEVICE_d-team_newifi-d2",
+    "CONFIG_PACKAGE_luci",
+    "CONFIG_PACKAGE_luci-theme-bootstrap",
+    "CONFIG_PACKAGE_smartdns",
+    "CONFIG_PACKAGE_luci-app-smartdns",
+    "CONFIG_PACKAGE_frpc",
+    "CONFIG_PACKAGE_luci-app-frpc",
+    "CONFIG_PACKAGE_luci-app-passwall",
+    "CONFIG_PACKAGE_sing-box",
+    "CONFIG_PACKAGE_kmod-amneziawg",
+    "CONFIG_PACKAGE_amneziawg-tools",
+    "CONFIG_PACKAGE_luci-proto-amneziawg",
+    "CONFIG_PACKAGE_wpad-mbedtls",
+    "CONFIG_PACKAGE_dnsmasq-full",
+    "CONFIG_PACKAGE_px5g-mbedtls",
+]
+
+FORBIDDEN = [
+    "CONFIG_PACKAGE_kmod-wireguard",
+    "CONFIG_PACKAGE_wireguard-tools",
+    "CONFIG_PACKAGE_luci-proto-wireguard",
+    "CONFIG_PACKAGE_luci-app-ddns",
+    "CONFIG_PACKAGE_ddns-scripts",
+    "CONFIG_PACKAGE_ddns-scripts-services",
+    "CONFIG_PACKAGE_luci-app-p910nd",
+    "CONFIG_PACKAGE_p910nd",
+    "CONFIG_PACKAGE_kmod-usb-printer",
+    "CONFIG_PACKAGE_luci-app-sqm",
+    "CONFIG_PACKAGE_sqm-scripts",
+    "CONFIG_PACKAGE_kmod-sched-cake",
+    "CONFIG_PACKAGE_kmod-macvlan",
+    "CONFIG_PACKAGE_luci-app-macvlan",
+    "CONFIG_PACKAGE_mwan3",
+    "CONFIG_PACKAGE_mwan3plus",
+    "CONFIG_PACKAGE_luci-app-mwan3",
+    "CONFIG_PACKAGE_luci-app-xwan",
+    "CONFIG_PACKAGE_luci-app-fakemesh",
+    "CONFIG_PACKAGE_luci-app-dawn",
+    "CONFIG_PACKAGE_luci-app-usteer",
+    "CONFIG_PACKAGE_dawn",
+    "CONFIG_PACKAGE_usteer",
+    "CONFIG_PACKAGE_luci-app-oneclick-vpn",
+    "CONFIG_PACKAGE_luci-i18n-oneclick-vpn-zh-cn",
+    "CONFIG_PACKAGE_luci-app-wizard",
+    "CONFIG_PACKAGE_luci-theme-argon",
+    "CONFIG_PACKAGE_luci-theme-x-wrt",
+    "CONFIG_PACKAGE_luci-app-passwall2",
+    "CONFIG_PACKAGE_xray-core",
+    "CONFIG_PACKAGE_hysteria",
+    "CONFIG_PACKAGE_frps",
+    "CONFIG_PACKAGE_wpad-mini",
+    "CONFIG_PACKAGE_wpad-basic-mbedtls",
+    "CONFIG_PACKAGE_dnsmasq",
+]
+
+FORBIDDEN_PREFIXES = [
+    "CONFIG_PACKAGE_ddns-scripts_",
+]
+
+
+def parse(path):
+    values = {}
+    for line in Path(path).read_text(errors="replace").splitlines():
+        line = line.strip()
+        m = re.match(r"#\s+(CONFIG_\S+)\s+is not set", line)
+        if m:
+            values[m.group(1)] = "n"
+            continue
+        m = re.match(r"(CONFIG_\S+)=(\S+)", line)
+        if m:
+            values[m.group(1)] = m.group(2)
+    return values
+
+
+def main():
+    if len(sys.argv) != 2:
+        print("usage: check-config.py <expanded .config>", file=sys.stderr)
+        return 2
+    values = parse(sys.argv[1])
+    errors = []
+
+    devices = sorted(
+        k for k, v in values.items()
+        if k.startswith("CONFIG_TARGET_ramips_mt7621_DEVICE_") and v == "y"
+    )
+    if devices != ["CONFIG_TARGET_ramips_mt7621_DEVICE_d-team_newifi-d2"]:
+        errors.append(f"devices selected={devices}, want only d-team_newifi-d2")
+
+    for name in REQUIRED_Y:
+        if values.get(name) != "y":
+            errors.append(f"required {name}={values.get(name)!r}, want =y")
+
+    for name in FORBIDDEN:
+        if values.get(name) in ("y", "m"):
+            errors.append(f"forbidden {name}={values.get(name)}, want not set")
+    for name, value in sorted(values.items()):
+        if value in ("y", "m") and any(
+            name.startswith(p) for p in FORBIDDEN_PREFIXES
+        ):
+            errors.append(f"forbidden {name}={value}, want not set")
+
+    if errors:
+        print("check-config.py FAILED:")
+        for e in errors:
+            print(f"  - {e}")
+        return 1
+    print(
+        f"check-config.py OK: 1 device, {len(REQUIRED_Y)} required =y, "
+        f"forbidden packages absent"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

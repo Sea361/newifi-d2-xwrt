@@ -1,0 +1,80 @@
+#!/bin/sh
+# Newifi D2 custom defaults, runs once at first boot.
+# Hostname, LAN address, LAN IPv6 off, SYN-flood protection off,
+# HTTPS redirect, wireless preset reinforcement.
+# NOTE: no passwords are preset in this file. Set a root password and a Wi-Fi password in LuCI right after the first boot.
+# Wireless is configured by detected radio path, not by radio number:
+# pcie slot 00:00.0 / 01:00.0 is the 5 GHz radio, 00:01.0 / 02:00.0 is 2.4 GHz.
+# A wifi-device with no path cannot match hardware, so it is disabled
+# instead of being deleted, to avoid deleting a real radio if numbering moves.
+
+# Hostname
+uci set system.@system[0].hostname='iKuai'
+uci commit system
+
+# LAN IPv4 address, IPv6 prefix assignment off
+uci set network.lan.ipaddr='192.168.168.1'
+uci set network.lan.netmask='255.255.255.0'
+uci set network.lan.ip6assign='0'
+uci commit network
+
+# LAN IPv6 services off: RA, DHCPv6, NDP proxy
+uci set dhcp.lan.ra='disabled' 2>/dev/null || true
+uci set dhcp.lan.dhcpv6='disabled' 2>/dev/null || true
+uci set dhcp.lan.ndp='disabled' 2>/dev/null || true
+uci set dhcp.lan.ra_management='0' 2>/dev/null || true
+uci commit dhcp 2>/dev/null || true
+
+# Firewall: SYN-flood protection off
+uci set firewall.@defaults[0].synflood_protect='0' 2>/dev/null || true
+uci commit firewall 2>/dev/null || true
+
+
+# Redirect HTTP to HTTPS for LuCI (uhttpd generates a self-signed cert
+# on first boot via px5g, which is included in the image)
+uci set uhttpd.main.redirect_https='1' 2>/dev/null || true
+uci commit uhttpd 2>/dev/null || true
+
+# Wireless: set channel/country/enabled on every detected radio, and
+# band/htmode by path. Do not assume radio0 is always 2.4 GHz.
+for dev in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^=.]*\)=wifi-device/\1/p"); do
+	path="$(uci get wireless."$dev".path 2>/dev/null || echo '')"
+	uci set wireless."$dev".channel='auto' 2>/dev/null || true
+	uci set wireless."$dev".country='CN' 2>/dev/null || true
+	if [ -z "$path" ]; then
+		# No path: cannot match hardware. Disable it so no open SSID appears.
+		uci set wireless."$dev".disabled='1' 2>/dev/null || true
+	else
+		uci set wireless."$dev".disabled='0' 2>/dev/null || true
+		case "$path" in
+			*00:00.0*|*01:00.0*)
+				uci set wireless."$dev".band='5g' 2>/dev/null || true
+				uci set wireless."$dev".htmode='VHT80' 2>/dev/null || true
+				;;
+			*00:01.0*|*02:00.0*)
+				uci set wireless."$dev".band='2g' 2>/dev/null || true
+				uci set wireless."$dev".htmode='HT20' 2>/dev/null || true
+				;;
+		esac
+	fi
+done
+
+# Wireless interfaces: same SSID (open, no encryption) on every interface whose radio is enabled. Set a Wi-Fi password after flashing.
+for iface in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^=.]*\)=wifi-iface/\1/p"); do
+	dev="$(uci get wireless."$iface".device 2>/dev/null || echo '')"
+	if [ -n "$dev" ]; then
+		disabled="$(uci get wireless."$dev".disabled 2>/dev/null || echo '')"
+		if [ "$disabled" = "1" ]; then
+			uci set wireless."$iface".disabled='1' 2>/dev/null || true
+			continue
+		fi
+	fi
+	uci set wireless."$iface".network='lan' 2>/dev/null || true
+	uci set wireless."$iface".mode='ap' 2>/dev/null || true
+	uci set wireless."$iface".ssid='iKuai' 2>/dev/null || true
+	uci set wireless."$iface".encryption='none' 2>/dev/null || true
+	uci set wireless."$iface".disabled='0' 2>/dev/null || true
+done
+uci commit wireless 2>/dev/null || true
+
+exit 0
