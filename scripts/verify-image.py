@@ -8,7 +8,7 @@ Checks, all from the built artifact (no network, no device):
    (32448k IMAGE_SIZE), plus an initramfs-kernel image.
 2. The squashfs rootfs inside the sysupgrade image contains:
    - files/ overlay: etc/uci-defaults/99-newifi-d2-custom, etc/config/wireless
-   - required userspace: sing-box, frpc, smartdns, amneziawg-tools binaries
+   - required userspace: sing-box, frpc, smartdns binaries
    - LuCI apps: passwall, smartdns, frpc (controller/view files)
    - bootstrap theme present, argon/x-wrt themes absent
    - forbidden LuCI apps absent: ddns, p910nd, sqm, mwan3, fakemesh,
@@ -37,7 +37,6 @@ REQUIRED_FILES = [
     "usr/bin/sing-box",
     "usr/bin/frpc",
     "usr/bin/smartdns",
-    "usr/bin/amneziawg",
 ]
 
 REQUIRED_LUCI_MARKERS = [
@@ -145,12 +144,12 @@ def main():
     if manifests:
         text = manifests[0].read_text(errors="replace")
         print(f"manifest: {manifests[0].name} ({len(text)} bytes)")
-        for pkg in ("sing-box", "frpc", "smartdns", "luci-app-passwall",
-                    "kmod-amneziawg", "amneziawg-tools", "luci-proto-amneziawg"):
+        for pkg in ("sing-box", "frpc", "smartdns", "luci-app-passwall"):
             if pkg not in text:
                 errors.append(f"manifest missing package: {pkg}")
         for pkg in ("luci-app-ddns", "luci-app-sqm", "luci-app-mwan3",
-                    "luci-app-wizard", "kmod-wireguard", "luci-app-passwall2"):
+                    "luci-app-wizard", "kmod-wireguard", "luci-app-passwall2",
+                    "kmod-amneziawg", "amneziawg-tools", "luci-proto-amneziawg"):
             if pkg in text:
                 errors.append(f"manifest contains forbidden package: {pkg}")
     else:
