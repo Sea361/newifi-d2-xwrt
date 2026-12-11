@@ -12,8 +12,9 @@ router connected.
   pinned in the workflow, because X-WRT master moves).
 - Target: ramips / mt7621, single device `d-team_newifi-d2` only.
 - Added: SmartDNS + luci-app-smartdns, frpc + luci-app-frpc,
-  old luci-app-passwall + sing-box only (no xray, no hysteria, no other core),
-  AmneziaWG (kmod-amneziawg + amneziawg-tools + luci-proto-amneziawg).
+  old luci-app-passwall + sing-box only (no xray, no hysteria, no other core).
+  AmneziaWG was removed (see Feeds section below): its kernel module does
+  not build on kernel 6.18.66.
 - Removed: WireGuard, dynamic DNS, print server, SQM traffic shaping,
   Macvlan, MultiWAN (mwan3/mwan3plus), xwan, mesh helpers
   (fakemesh/dawn/usteer), one-click VPN, setup wizard.
@@ -35,8 +36,7 @@ router connected.
 
 `.github/workflows/build.yml` clones X-WRT, prepends the Passwall feeds
 (Openwrt-Passwall organisation) to the top of `feeds.conf.default` as the
-Passwall README requires, appends the AmneziaWG feed, updates/installs
-feeds, loads `.config`, runs `make defconfig`, and enforces the contract
+Passwall README requires, updates/installs feeds, loads `.config`, runs `make defconfig`, and enforces the contract
 with `scripts/check-config.py` before building. After the build,
 `scripts/verify-image.py` unpacks the squashfs rootfs from the sysupgrade
 image and checks the overlay files, required binaries, LuCI markers,
@@ -45,11 +45,12 @@ alone is not "done": the image still needs the real-device checks below.
 
 Feeds (verified against the Passwall README at build-design time):
 `passwall_packages` and `passwall_luci` from the Openwrt-Passwall
-organisation, main branch; `awg` from Slava-Shchipunov/awg-openwrt.
+organisation, main branch.
 Kwrt was checked and is NOT used as a feed: its current feed targets
 official OpenWrt 25.12 / kernel 6.12 and conflicts with X-WRT master /
-kernel 6.18. AmneziaWG has no official statement of support for kernel
-6.18, so a successful compile is itself part of the verification.
+kernel 6.18. AmneziaWG was removed by user decision on 2026-12-12: its
+kernel module 3.1.20260906 does not build on kernel 6.18.66 (modpost
+undefined symbols; runs 48834765709 and 48851299976).
 
 ## Flashing with Breed
 
@@ -68,7 +69,7 @@ no swconfig "Switch" menu in LuCI. Switch behaviour is bridge-VLAN.
    no LAN IPv6 RA/DHCPv6.
 3. `uci show wireless` shows two radios with paths, correct band per radio
    (2.4 GHz + 5 GHz), SSID set on both, encryption none by default (open until a Wi-Fi password is set), no extra "OpenWrt" SSID.
-4. LuCI shows SmartDNS, frpc, Passwall, and the AmneziaWG protocol option
-   under Network / Interfaces / Add / Protocol. AWG module loads.
+4. LuCI shows SmartDNS, frpc, Passwall. No AmneziaWG protocol option
+   (removed: incompatible with kernel 6.18.66).
 5. Passwall with a sing-box node works; rule/geo update works on the device.
 6. Removed apps are absent from LuCI; only the bootstrap theme is offered.
