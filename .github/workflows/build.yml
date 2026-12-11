@@ -71,7 +71,11 @@ jobs:
           test -d package/feeds/awg/kmod-amneziawg || { echo 'missing kmod-amneziawg feed'; exit 1; }
           test -d package/feeds/awg/amneziawg-tools || { echo 'missing amneziawg-tools feed'; exit 1; }
           test -d package/feeds/awg/luci-proto-amneziawg || { echo 'missing luci-proto-amneziawg feed'; exit 1; }
-          ls package/feeds/packages/net/smartdns/Makefile package/feeds/packages/net/frp/Makefile
+          for pkg in smartdns frp; do
+            dir="$(find package/feeds -maxdepth 4 -name "$pkg" -print -quit)"
+            test -n "$dir" && test -e "$dir/Makefile" || { echo "missing installed feed package: $pkg"; exit 1; }
+            echo "installed feed package: $pkg -> $dir"
+          done
           find feeds/luci package/feeds/luci -maxdepth 3 -name '*uqr*' -print || true
           test -e feeds/luci/libs/luci-lib-uqr/Makefile -o -e package/feeds/luci/libs/luci-lib-uqr/Makefile || { echo 'WARNING: luci-lib-uqr not found in luci feed; AWG LuCI proto may fail'; }
 
