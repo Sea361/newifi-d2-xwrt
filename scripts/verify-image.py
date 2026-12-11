@@ -9,6 +9,7 @@ Checks, all from the built artifact (no network, no device):
 2. The squashfs rootfs inside the sysupgrade image contains:
    - files/ overlay: etc/uci-defaults/99-newifi-d2-custom, etc/config/wireless
    - required userspace: sing-box, frpc, smartdns binaries
+     (smartdns installs to /usr/sbin per passwall_packages Makefile v48.5)
    - LuCI apps: passwall, smartdns, frpc (controller/view files)
    - bootstrap theme present, argon/x-wrt themes absent
    - forbidden LuCI apps absent: ddns, p910nd, sqm, mwan3, fakemesh,
@@ -36,7 +37,6 @@ REQUIRED_FILES = [
     "etc/config/wireless",
     "usr/bin/sing-box",
     "usr/bin/frpc",
-    "usr/bin/smartdns",
 ]
 
 REQUIRED_LUCI_MARKERS = [
@@ -118,6 +118,15 @@ def main():
     for want in REQUIRED_FILES:
         if want not in files:
             errors.append(f"missing in rootfs: {want}")
+    # SmartDNS: passwall_packages installs to /usr/sbin (Makefile v48.5,
+    # verified against the feed source); accept /usr/bin too for the
+    # X-WRT packages-feed variant. Report which path was found.
+    if "usr/sbin/smartdns" in files:
+        print("smartdns binary: usr/sbin/smartdns")
+    elif "usr/bin/smartdns" in files:
+        print("smartdns binary: usr/bin/smartdns")
+    else:
+        errors.append("missing smartdns binary in rootfs (checked usr/sbin/smartdns and usr/bin/smartdns)")
     # LuCI markers: any file path containing the marker under luci dirs
     luci_paths = [f for f in files if "/luci/" in f or f.startswith("usr/lib/lua/luci")]
     for marker in REQUIRED_LUCI_MARKERS:
@@ -136,8 +145,9 @@ def main():
         hits = [f for f in hits if "luci" in f or "etc/config" in f or "usr/lib" in f]
         if hits:
             errors.append(f"forbidden marker {marker} present: {hits[:3]}")
-    if any("wireguard" in f for f in files):
-        errors.append("wireguard file present in rootfs")
+    wg_hits = [f for f in files if "wireguard" in f]
+    if wg_hits:
+        errors.append(f"wireguard file(s) present in rootfs: {wg_hits[:5]}")
 
     # Manifest agreement, if a manifest was produced.
     manifests = sorted(outdir.glob("*d-team_newifi-d2*.manifest"))
