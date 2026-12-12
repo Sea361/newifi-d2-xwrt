@@ -138,7 +138,11 @@ jobs:
             if test -L "package/feeds/kiddin9/$pkg"; then echo "kiddin9 still provides $pkg, passwall priority lost"; exit 1; fi
             echo "feed package: $pkg -> $feed ($target)"
           done
-          for pkg in frp luci-app-wifihistory luci-app-upnp miniupnpd luci-app-ksmbd ksmbd-server kmod-amneziawg amneziawg-tools luci-proto-amneziawg; do
+          # NOTE: ksmbd-tools is the feed source dir name; it provides the
+          # ksmbd-server binary package (checked by name in the manifest
+          # verifier). Do not "correct" it to ksmbd-server here: run
+          # 49018632840 failed on exactly that mistake.
+          for pkg in frp luci-app-wifihistory luci-app-upnp miniupnpd luci-app-ksmbd ksmbd-tools kmod-amneziawg amneziawg-tools luci-proto-amneziawg; do
             dir="$(find package/feeds -maxdepth 4 -name "$pkg" -print -quit)"
             test -n "$dir" && test -e "$dir/Makefile" || { echo "missing installed feed package: $pkg"; exit 1; }
             echo "installed feed package: $pkg -> $dir"
