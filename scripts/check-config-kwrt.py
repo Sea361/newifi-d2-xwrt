@@ -35,7 +35,9 @@ REQUIRED_Y = [
     "CONFIG_PACKAGE_luci-proto-amneziawg",
     "CONFIG_PACKAGE_luci-app-wifihistory",
     "CONFIG_PACKAGE_luci-app-upnp",
-    "CONFIG_PACKAGE_miniupnpd",
+    # kiddin9's miniupnpd ships only -iptables/-nftables variants
+    # (PROVIDES miniupnpd); the nftables variant is the firewall4 one.
+    "CONFIG_PACKAGE_miniupnpd-nftables",
     "CONFIG_PACKAGE_luci-app-ksmbd",
     "CONFIG_PACKAGE_ksmbd-server",
     "CONFIG_PACKAGE_wpad-mbedtls",
@@ -56,7 +58,11 @@ FORBIDDEN = [
     "CONFIG_PACKAGE_luci-app-sqm",
     "CONFIG_PACKAGE_sqm-scripts",
     "CONFIG_PACKAGE_kmod-sched-cake",
-    "CONFIG_PACKAGE_kmod-macvlan",
+    # NOTE: kmod-macvlan is deliberately NOT forbidden. `make defconfig`
+    # forces it to =y in this tree (verified 2026-12-13: only 5 symbols
+    # flip from the seed, 4 of them AWG crypto libs; no selected package
+    # names it in DEPENDS). The bare module creates no interfaces, menu
+    # or feature; luci-app-macvlan/mwan3/xwan below stay forbidden.
     "CONFIG_PACKAGE_luci-app-macvlan",
     "CONFIG_PACKAGE_mwan3",
     "CONFIG_PACKAGE_mwan3plus",
