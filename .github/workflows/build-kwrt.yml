@@ -46,6 +46,8 @@ jobs:
         run: |
           cp -rf kwrt-src/devices/common/. openwrt/
           cp -rf kwrt-src/devices/ramips_mt7621/. openwrt/
+          cp -rf kwrt-src/devices openwrt/
+          ls openwrt/devices/common/diy.sh openwrt/devices/ramips_mt7621/diy.sh
           sed -i "1a TARGET=ramips_mt7621" openwrt/devices/common/diy.sh
           cd openwrt
           function git_clone_path() {
