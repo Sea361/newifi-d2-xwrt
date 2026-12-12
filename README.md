@@ -73,3 +73,18 @@ no swconfig "Switch" menu in LuCI. Switch behaviour is bridge-VLAN.
    (removed: incompatible with kernel 6.18.66).
 5. Passwall with a sing-box node works; rule/geo update works on the device.
 6. Removed apps are absent from LuCI; only the bootstrap theme is offered.
+
+## Kwrt build (2026-12-13, `build-kwrt.yml`)
+
+A second workflow builds the same device from official OpenWrt 25.12 +
+the kiddin9 Kwrt DIY overlay (kernel 6.12), keeping the X-WRT workflow
+above untouched. It adds what the X-WRT build was missing: UPnP
+(luci-app-upnp + miniupnpd), network sharing (luci-app-ksmbd), WiFi
+client history (luci-app-wifihistory), and AmneziaWG (builds on 6.12;
+the 6.18 failure does not apply). The X-WRT-only NATFlow/NATCap pages
+(user access control, advanced options) are NOT in this build: they need
+kernel modules unproven on 6.12 and are probed separately. The Passwall
+feeds are force-installed after the Kwrt diy.sh step so that
+passwall_packages wins over the kiddin9 feed for sing-box/smartdns.
+Base commits are recorded per artifact set in `openwrt-commit.txt` and
+`kwrt-commit.txt`.
