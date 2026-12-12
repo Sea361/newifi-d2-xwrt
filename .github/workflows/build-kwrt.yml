@@ -113,20 +113,30 @@ jobs:
           cd openwrt
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          # Passwall feeds must win over kiddin9 for the same package names
-          # (sing-box, smartdns): diy.sh force-installed kiddin9's copies.
-          ./scripts/feeds install -f -p passwall_packages sing-box smartdns
-          ./scripts/feeds install -f -p passwall_luci luci-app-passwall
+          # Passwall feeds must provide sing-box/smartdns/luci-app-passwall.
+          # `-f` does NOT re-point an already-installed feed package:
+          # scripts/feeds install_src returns early for non-core packages
+          # that are already installed ($installed), and -f only overrides
+          # core packages. Kwrt's diy.sh already installed kiddin9's copies
+          # of all three, so uninstall them first, then install from the
+          # Passwall feeds (run 49015145574 proved the -f form is a no-op).
+          ./scripts/feeds uninstall luci-app-passwall sing-box smartdns
+          ./scripts/feeds install -p passwall_luci luci-app-passwall
+          ./scripts/feeds install -p passwall_packages sing-box smartdns
           ./scripts/feeds install -p awg kmod-amneziawg amneziawg-tools luci-proto-amneziawg
 
       - name: Verify required feed packages exist
         run: |
           cd openwrt
           test -d package/feeds/passwall_luci/luci-app-passwall || { echo 'missing luci-app-passwall feed'; exit 1; }
-          for pkg in sing-box smartdns; do
-            test -L "package/feeds/passwall_packages/$pkg" || { echo "passwall feed did not provide $pkg"; ls -la "package/feeds/*/$pkg" 2>/dev/null || true; exit 1; }
+          for spec in "passwall_packages:sing-box" "passwall_packages:smartdns" "passwall_luci:luci-app-passwall"; do
+            feed="${spec%%:*}"; pkg="${spec##*:}"
+            link="package/feeds/$feed/$pkg"
+            test -L "$link" || { echo "passwall feed did not provide $pkg"; ls -la "package/feeds/*/$pkg" 2>/dev/null || true; exit 1; }
+            target="$(readlink "$link")"
+            case "$target" in *"$feed"*) ;; *) echo "$pkg symlink points at $target, want feed $feed"; exit 1;; esac
             if test -L "package/feeds/kiddin9/$pkg"; then echo "kiddin9 still provides $pkg, passwall priority lost"; exit 1; fi
-            echo "feed package: $pkg -> passwall_packages"
+            echo "feed package: $pkg -> $feed ($target)"
           done
           for pkg in frp luci-app-wifihistory luci-app-upnp miniupnpd luci-app-ksmbd ksmbd-server kmod-amneziawg amneziawg-tools luci-proto-amneziawg; do
             dir="$(find package/feeds -maxdepth 4 -name "$pkg" -print -quit)"
