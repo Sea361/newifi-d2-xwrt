@@ -127,6 +127,22 @@ def main():
     for name in FORBIDDEN:
         if values.get(name) in ("y", "m"):
             errors.append(f"forbidden {name}={values.get(name)}, want not set")
+    # Kernel strictness (run 49025520453): the seed disables -Werror
+    # because lede patch 952 leaves a benign unused static function in
+    # nf_conntrack_ecache.c when CHAIN_EVENTS is on. Fail loudly here
+    # if the seed line did not take, instead of losing 40 minutes in
+    # the kernel compile.
+    if values.get("CONFIG_KERNEL_WERROR") == "y":
+        errors.append(
+            "CONFIG_KERNEL_WERROR=y, want not set "
+            "(seed disables -Werror: patch 952 unused-function warning)"
+        )
+    chain = values.get("CONFIG_KERNEL_NF_CONNTRACK_CHAIN_EVENTS")
+    if chain == "y":
+        print(
+            "note: CONFIG_KERNEL_NF_CONNTRACK_CHAIN_EVENTS=y was forced on "
+            "by a hidden select; build relies on WERROR-off for patch 952"
+        )
     for name, value in sorted(values.items()):
         if value in ("y", "m") and any(
             name.startswith(p) for p in FORBIDDEN_PREFIXES
