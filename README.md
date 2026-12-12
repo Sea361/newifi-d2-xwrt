@@ -84,7 +84,10 @@ client history (luci-app-wifihistory), and AmneziaWG (builds on 6.12;
 the 6.18 failure does not apply). The X-WRT-only NATFlow/NATCap pages
 (user access control, advanced options) are NOT in this build: they need
 kernel modules unproven on 6.12 and are probed separately. The Passwall
-feeds are force-installed after the Kwrt diy.sh step so that
-passwall_packages wins over the kiddin9 feed for sing-box/smartdns.
+feeds are installed after the Kwrt diy.sh step by uninstalling the three
+overlapping packages kiddin9's feed already installed (sing-box, smartdns,
+luci-app-passwall) and reinstalling them from the Passwall feeds: `feeds
+install -f` cannot re-point an already-installed feed package (it only
+overrides core packages), which run 49015145574 proved.
 Base commits are recorded per artifact set in `openwrt-commit.txt` and
 `kwrt-commit.txt`.
