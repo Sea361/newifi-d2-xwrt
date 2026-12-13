@@ -107,5 +107,17 @@ and restores the nftables-json dependency the patch had removed
 (without it the library-dependency check fails, run 49088986155) —
 the libraries stay in the image via libmnl0/jansson4/libnftnl11/
 nftables-json.
+Image size: run 49105404115 compiled everything but the sysupgrade
+image was 39,387,140 bytes, over the 33,226,752-byte (32,448k)
+limit. The seed now deselects Kwrt's default extras (bash, nano,
+htop, coremark, zram-swap, swconfig, ds-lite, wget-ssl, block-mount,
+openssh-sftp-server, footstrap-files, quickactions, crontab-wizard,
+shellsync), the SmartDNS dashboard UI and Passwall's SSR/obfs
+default components, and builds sing-box without Tailscale, gVisor,
+Clash API and ACME (user confirmed unused; QUIC/uTLS/WireGuard
+outbound stay). The checker forbids the removed packages and the
+four sing-box options so regressions fail at config time, and the
+workflow always prints a size breakdown (largest rootfs files and
+.apk packages) even when image assembly fails.
 Base commits are recorded per artifact set in `openwrt-commit.txt` and
 `kwrt-commit.txt`.
