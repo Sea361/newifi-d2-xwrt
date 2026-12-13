@@ -1,0 +1,336 @@
+name: Probe NATFlow NATCap (compile only)
+
+# Probe only: does the X-WRT NATFlow (#1 user access control) and
+# NATCap (#2 advanced options) stack compile on official 25.12 /
+# kernel 6.12? Dispatch manually; never triggered by push, and it
+# does not touch the working Kwrt firmware build or its seed.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: probe-natflow-natcap
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space (safe paths only)
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force 2>/dev/null || true
+          sudo apt-get clean
+          df -h
+
+      - name: Checkout build repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev libelf-dev python3 rsync unzip zlib1g-dev file wget curl ca-certificates squashfs-tools patch
+
+      - name: Clone OpenWrt 25.12 and Kwrt overlay, record commits
+        run: |
+          git clone --depth 1 -b openwrt-25.12 https://github.com/openwrt/openwrt.git openwrt
+          git -C openwrt rev-parse HEAD | tee openwrt-commit.txt
+          git -C openwrt log -1 --format='%H %ci %s'
+          git clone --depth 1 -b 25.12 https://github.com/kiddin9/Kwrt.git kwrt-src
+          git -C kwrt-src rev-parse HEAD | tee kwrt-commit.txt
+          git -C kwrt-src log -1 --format='%H %ci %s'
+
+      - name: Apply Kwrt customizations (devices + diy.sh)
+        run: |
+          cp -rf kwrt-src/devices/common/. openwrt/
+          cp -rf kwrt-src/devices/ramips_mt7621/. openwrt/
+          cp -rf kwrt-src/devices openwrt/
+          ls openwrt/devices/common/diy.sh openwrt/devices/ramips_mt7621/diy.sh
+          sed -i "1a TARGET=ramips_mt7621" openwrt/devices/common/diy.sh
+          cd openwrt
+          function git_clone_path() {
+            trap 'rm -rf "$tmpdir"' EXIT
+            branch="$1" rurl="$2" mv="$3"
+            [[ "$mv" != "mv" ]] && shift 2 || shift 3
+            rootdir="$PWD"
+            tmpdir="$(mktemp -d)" || exit 1
+            if [ ${#branch} -lt 10 ]; then
+              git clone -b "$branch" --depth 1 --filter=blob:none --sparse "$rurl" "$tmpdir"
+              cd "$tmpdir"
+            else
+              git clone --filter=blob:none --sparse "$rurl" "$tmpdir"
+              cd "$tmpdir"
+              git checkout $branch
+            fi
+            if [ "$?" != 0 ]; then
+              echo "error on $rurl"
+              exit 1
+            fi
+            git sparse-checkout init --cone
+            git sparse-checkout set $@
+            [[ "$mv" != "mv" ]] && cp -rn ./* $rootdir/ || mv -n $@/* $rootdir/$@/
+            cd $rootdir
+          }
+          export -f git_clone_path
+          /bin/bash devices/common/diy.sh
+          /bin/bash devices/ramips_mt7621/diy.sh
+          # Kwrt diy.sh writes REVISION:=<MM.DD.YYYY> (dotted date) into
+          # include/version.mk. base-files' APK version becomes
+          # 1~<lastword of REVISION>, and apk-tools v3 only allows a
+          # hex-digit commit hash after '~' (a '.' there is invalid), so
+          # `apk mkpkg` rejects 1~12.12.2026 (run 49031924992). Rewrite
+          # REVISION to YYYYMMDD (digits are valid hex) right after
+          # diy.sh; VERSION_CODE follows REVISION automatically.
+          # Fail loudly if the result is not exactly 8 digits.
+          REVISION_YYYYMMDD="$(date +%Y%m%d)"
+          sed -i "s/^REVISION:=.*/REVISION:=$REVISION_YYYYMMDD/" include/version.mk
+          grep '^REVISION:=' include/version.mk
+          grep -Eq "^REVISION:=[0-9]{8}$" include/version.mk || { echo "REVISION is not YYYYMMDD after rewrite"; exit 1; }
+          # diy.sh replaces ppp with immortalwrt's, whose Makefile
+          # hard-depends on shellsync (concurrent multi-dial sync
+          # helper; shellsync in turn depends on kmod-macvlan). That
+          # chain is why defconfig kept re-selecting both (runs
+          # 49125529394, 49129664958). ppp.sh only invokes shellsync
+          # when syncdial.config.enabled=1, which this firmware never
+          # sets (user removed single-line multi-dial), so drop the
+          # dependency. Fail loudly if the line is not as expected.
+          grep -n "shellsync" package/network/services/ppp/Makefile
+          sed -i "s/ +shellsync//" package/network/services/ppp/Makefile
+          if grep -q "shellsync" package/network/services/ppp/Makefile; then echo "shellsync still in ppp Makefile"; exit 1; fi
+          grep -A1 "^define Package/ppp$" package/network/services/ppp/Makefile
+          cp -Rf ./diy/* ./ || true
+          ls devices/ramips_mt7621/patches/ || true
+
+      - name: Apply Kwrt patches
+        run: |
+          cd openwrt
+          cp -rn devices/common/patches/. devices/ramips_mt7621/patches/
+          for f in devices/ramips_mt7621/patches/*.patch; do
+            case "$f" in
+              *.revert.patch|*.bin.patch) echo "skip $f" ;;
+              *) echo "applying $f"; patch -p1 --no-backup-if-mismatch -F 1 -i "$f" ;;
+            esac
+          done
+
+      - name: Unbundle dnsmasq-full libraries (apk file conflict)
+        run: |
+          cd openwrt
+          # Kwrt's dnsmasq.patch bundles four shared libraries from the
+          # staging dir into dnsmasq-full's package (libnftables.so.1,
+          # libjansson.so.4, libnftnl.so.11, libmnl.so.0) and drops the
+          # nftables-json dependency that declares them. Under opkg the
+          # bundling was harmless; under 25.12's apk it is a hard
+          # file-ownership conflict with the standalone lib packages
+          # (libmnl0, jansson4, libnftnl11, nftables-json), which
+          # firewall4 and the rest of the system install anyway (run
+          # 49063775509). Remove exactly the bundling lines (plus the
+          # mkdir the patch added for them) AND restore the dependency
+          # line the patch removed: without it the build's library
+          # dependency check fails ("Package dnsmasq-full is missing
+          # dependencies for libnftables.so.1", run 49088986155), even
+          # though nftables-json is installed via firewall4. The
+          # libraries stay in the image via the standalone packages,
+          # and dnsmasq's nftset support keeps working. Fail loudly if
+          # the patched lines are not found exactly as expected.
+          python3 - <<'PY'
+          libs = ["libnftables.so.1", "libjansson.so.4", "libnftnl.so.11", "libmnl.so.0"]
+          path = "package/network/services/dnsmasq/Makefile"
+          lines = open(path).read().splitlines(keepends=True)
+          out, removed_libs, removed_mkdir = [], 0, 0
+          i = 0
+          while i < len(lines):
+              line = lines[i]
+              if any(f"STAGING_DIR)/usr/lib/{lib} $(1)/usr/lib/{lib}" in line for lib in libs):
+                  removed_libs += 1
+                  i += 1
+                  continue
+              if line.strip() == "$(INSTALL_DIR) $(1)/usr/lib" and i + 1 < len(lines) and any(f"STAGING_DIR)/usr/lib/{lib}" in lines[i + 1] for lib in libs):
+                  removed_mkdir += 1
+                  i += 1
+                  continue
+              out.append(line)
+              i += 1
+          assert removed_libs == 4, f"expected 4 bundled-lib lines, removed {removed_libs}"
+          assert removed_mkdir == 1, f"expected 1 added mkdir line, removed {removed_mkdir}"
+          text = "".join(out)
+          assert "STAGING_DIR)/usr/lib/lib" not in text, "bundled-lib lines remain"
+          assert "define Package/dnsmasq/install" in text, "dnsmasq install section lost"
+          # Restore the nftables-json dependency the patch removed, in
+          # the official conditional form. The patched DEPENDS block
+          # ends with the conntrack line and no continuation backslash.
+          conntrack = "+PACKAGE_dnsmasq_full_conntrack:libnetfilter-conntrack"
+          nftset_dep = "\t+PACKAGE_dnsmasq_full_nftset:nftables-json\n"
+          assert nftset_dep.strip() not in text, "nftables-json dependency already present"
+          count = 0
+          fixed = []
+          for line in text.splitlines(keepends=True):
+              if line.strip() == conntrack:
+                  fixed.append(line.rstrip("\n") + " \\\n")
+                  fixed.append(nftset_dep)
+                  count += 1
+              else:
+                  fixed.append(line)
+          assert count == 1, f"expected 1 conntrack dependency line, restored after {count}"
+          text = "".join(fixed)
+          assert nftset_dep.strip() in text, "nftables-json dependency not restored"
+          open(path, "w").write(text)
+          print(f"unbundled dnsmasq-full: removed {removed_libs} lib lines + {removed_mkdir} mkdir line; restored nftables-json dependency")
+          PY
+
+      - name: Add custom files and check syntax
+        run: |
+          cp -a files openwrt/files
+          find openwrt/files -type f | sort
+          sh -n openwrt/files/etc/uci-defaults/99-newifi-d2-custom
+          python3 -m py_compile scripts/check-config-kwrt.py scripts/verify-image-kwrt.py
+
+      - name: Add Passwall and AWG feeds
+        run: |
+          cd openwrt
+          {
+            echo 'src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main'
+            echo 'src-git passwall_luci https://github.com/Openwrt-Passwall/openwrt-passwall.git;main'
+            cat feeds.conf.default
+          } > feeds.conf.default.new && mv feeds.conf.default.new feeds.conf.default
+          echo 'src-git awg https://github.com/Slava-Shchipunov/awg-openwrt.git' >> feeds.conf.default
+          cat feeds.conf.default
+
+      - name: Update and install feeds
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          # Passwall feeds must provide sing-box/smartdns/luci-app-passwall.
+          # `-f` does NOT re-point an already-installed feed package:
+          # scripts/feeds install_src returns early for non-core packages
+          # that are already installed ($installed), and -f only overrides
+          # core packages. Kwrt's diy.sh already installed kiddin9's copies
+          # of all three, so uninstall them first, then install from the
+          # Passwall feeds (run 49015145574 proved the -f form is a no-op).
+          ./scripts/feeds uninstall luci-app-passwall sing-box smartdns
+          ./scripts/feeds install -p passwall_luci luci-app-passwall
+          ./scripts/feeds install -p passwall_packages sing-box smartdns
+          ./scripts/feeds install -p awg kmod-amneziawg amneziawg-tools luci-proto-amneziawg
+          # Same override problem, same fix, two more packages (run
+          # 49047452689): kiddin9's firewall4 depends on kmod-nft-nat6
+          # and kmod-nft-fullcone, which do not exist in official 25.12
+          # (netfilter.mk defines neither); kiddin9's luci-app-ksmbd
+          # depends on nbnsd (+ksmbd-hotplug +umdns), which no feed here
+          # provides. The official 25.12 versions depend only on packages
+          # that exist (firewall4: kmod-nft-nat etc.; luci-app-ksmbd:
+          # ksmbd-server only), so uninstall the kiddin9 copies and
+          # reinstall the official ones. firewall4 is a core package
+          # (package/network/config/firewall4): removing its feed
+          # symlink reverts to the core copy.
+          ./scripts/feeds uninstall firewall4 luci-app-ksmbd
+          ./scripts/feeds install -p luci luci-app-ksmbd
+          # shellsync (kiddin9 multi-dial helper, DEPENDS kmod-macvlan)
+          # is re-selected by defconfig even with an explicit seed
+          # "not set" (run 49125529394: the only slimming item that
+          # came back; no package in any feed names it in DEPENDS, so
+          # the selector is a hidden Kconfig select). The user removed
+          # single-line multi-dial, so uninstall the feed package:
+          # with no shellsync symbol, defconfig cannot select it, and
+          # the unmet-dependency warning (if any) names the selector
+          # in the log. check-config-kwrt.py keeps it forbidden.
+          ./scripts/feeds uninstall shellsync
+
+
+      - name: Copy X-WRT probe packages (NATFlow + NATCap)
+        run: |
+          git clone --depth 1 https://github.com/x-wrt/com.x-wrt.git xwrt-src
+          git -C xwrt-src rev-parse HEAD | tee xwrt-commit.txt
+          mkdir -p openwrt/package/xwrt-probe
+          for dir in natflow natcap urllogger lua-ipops luci-app-natflow luci-app-natflow-users luci-app-natcap; do
+            cp -a "xwrt-src/$dir" "openwrt/package/xwrt-probe/$dir"
+            echo "probe package copied: $dir"
+          done
+          ls openwrt/package/xwrt-probe/
+
+      - name: Verify required feed packages exist
+        run: |
+          cd openwrt
+          test -d package/feeds/passwall_luci/luci-app-passwall || { echo 'missing luci-app-passwall feed'; exit 1; }
+          for spec in "passwall_packages:sing-box" "passwall_packages:smartdns" "passwall_luci:luci-app-passwall"; do
+            feed="${spec%%:*}"; pkg="${spec##*:}"
+            link="package/feeds/$feed/$pkg"
+            test -L "$link" || { echo "passwall feed did not provide $pkg"; ls -la "package/feeds/*/$pkg" 2>/dev/null || true; exit 1; }
+            target="$(readlink "$link")"
+            case "$target" in *"$feed"*) ;; *) echo "$pkg symlink points at $target, want feed $feed"; exit 1;; esac
+            if test -L "package/feeds/kiddin9/$pkg"; then echo "kiddin9 still provides $pkg, passwall priority lost"; exit 1; fi
+            echo "feed package: $pkg -> $feed ($target)"
+          done
+          # NOTE: ksmbd-tools is the feed source dir name; it provides the
+          # ksmbd-server binary package (checked by name in the manifest
+          # verifier). Do not "correct" it to ksmbd-server here: run
+          # 49018632840 failed on exactly that mistake.
+          for pkg in frp luci-app-wifihistory luci-app-upnp miniupnpd luci-app-ksmbd ksmbd-tools kmod-amneziawg amneziawg-tools luci-proto-amneziawg; do
+            dir="$(find package/feeds -maxdepth 4 -name "$pkg" -print -quit)"
+            test -n "$dir" && test -e "$dir/Makefile" || { echo "missing installed feed package: $pkg"; exit 1; }
+            echo "installed feed package: $pkg -> $dir"
+          done
+          # firewall4 / luci-app-ksmbd must be the official 25.12 versions
+          # (run 49047452689): kiddin9's copies depend on kmod-nft-nat6
+          # and nbnsd, which do not exist in this tree.
+          test ! -e package/feeds/kiddin9/firewall4 || { echo 'kiddin9 still provides firewall4'; exit 1; }
+          test -e package/network/config/firewall4/Makefile || { echo 'core firewall4 missing'; exit 1; }
+          test -L package/feeds/luci/luci-app-ksmbd || { echo 'luci-app-ksmbd not from luci feed'; ls -la package/feeds/*/luci-app-ksmbd 2>/dev/null || true; exit 1; }
+          test ! -e package/feeds/kiddin9/luci-app-ksmbd || { echo 'kiddin9 still provides luci-app-ksmbd'; exit 1; }
+          echo "firewall4: core 25.12 copy; luci-app-ksmbd: luci feed copy"
+          # shellsync must stay uninstalled (run 49125529394).
+          test ! -e package/feeds/kiddin9/shellsync || { echo 'shellsync still installed from kiddin9 feed'; exit 1; }
+          echo "shellsync: not installed"
+
+      - name: Load configuration and enforce contract
+        run: |
+          cp kwrt/.config openwrt/.config
+          # Probe selections on top of the working seed (seed itself
+          # is not modified): #1 luci-app-natflow-users, #2
+          # luci-app-natcap; dependencies pull kmod-natflow,
+          # kmod-natcap, natflow-auth/hostacl, urllogger, lua-ipops.
+          cat >> openwrt/.config <<'EOF'
+          CONFIG_PACKAGE_luci-app-natflow-users=y
+          CONFIG_PACKAGE_luci-app-natcap=y
+          EOF
+          cd openwrt
+          make defconfig
+          cp .config ../defconfig-expanded-kwrt.config
+          grep -E 'CONFIG_TARGET_ramips_mt7621_DEVICE_d-team_newifi-d2=|CONFIG_PACKAGE_sing-box=|CONFIG_PACKAGE_luci-app-passwall=|CONFIG_PACKAGE_kmod-amneziawg=|CONFIG_PACKAGE_luci-app-wifihistory=|' .config || true
+          python3 ../scripts/check-config-kwrt.py .config
+          echo "=== probe symbols after defconfig ==="
+          grep -E 'CONFIG_PACKAGE_(luci-app-natflow-users|luci-app-natflow|natflow-auth|natflow-hostacl|natflow-boot|urllogger|lua-ipops|kmod-natflow|luci-app-natcap|natcapd|kmod-natcap|ipset|lua-cjson)=' .config || true
+          grep -E '# CONFIG_PACKAGE_(kmod-natflow|kmod-natcap|luci-app-natflow-users|luci-app-natcap) is not set' .config || true
+
+      - name: Download sources
+        run: |
+          cd openwrt
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+
+      - name: Build toolchain and kernel
+        run: |
+          cd openwrt
+          make tools/install toolchain/install target/linux/compile -j"$(nproc)" || make tools/install toolchain/install target/linux/compile -j1 V=s
+
+      - name: Compile probe packages (NATFlow + NATCap)
+        run: |
+          cd openwrt
+          fail=0
+          for dir in natflow natcap urllogger lua-ipops luci-app-natflow luci-app-natflow-users luci-app-natcap; do
+            echo "===== PROBE package/xwrt-probe/$dir ====="
+            if make "package/xwrt-probe/$dir/compile" V=s; then
+              echo "PROBE-RESULT $dir PASS"
+            else
+              echo "PROBE-RESULT $dir FAIL"
+              fail=1
+            fi
+          done
+          echo "===== probe kernel modules ====="
+          find build_dir \( -name 'natflow.ko' -o -name 'natcap.ko' \) -exec ls -la {} \; || true
+          echo "===== probe .apk outputs ====="
+          find bin \( -name '*natflow*' -o -name '*natcap*' -o -name '*urllogger*' -o -name '*ipops*' \) | sort || true
+          echo "===== PROBE SUMMARY fail=$fail ====="
+          exit $fail
