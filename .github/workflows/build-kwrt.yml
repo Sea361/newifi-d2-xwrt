@@ -107,13 +107,19 @@ jobs:
           cd openwrt
           # Kwrt's dnsmasq.patch bundles four shared libraries from the
           # staging dir into dnsmasq-full's package (libnftables.so.1,
-          # libjansson.so.4, libnftnl.so.11, libmnl.so.0). Under opkg that
-          # was harmless; under 25.12's apk it is a hard file-ownership
-          # conflict with the standalone lib packages (libmnl0, jansson4,
-          # libnftnl11, nftables-json), which firewall4 and the rest of
-          # the system install anyway (run 49063775509). Remove exactly
-          # the bundling lines (plus the mkdir the patch added for them);
-          # the libraries stay in the image via the standalone packages,
+          # libjansson.so.4, libnftnl.so.11, libmnl.so.0) and drops the
+          # nftables-json dependency that declares them. Under opkg the
+          # bundling was harmless; under 25.12's apk it is a hard
+          # file-ownership conflict with the standalone lib packages
+          # (libmnl0, jansson4, libnftnl11, nftables-json), which
+          # firewall4 and the rest of the system install anyway (run
+          # 49063775509). Remove exactly the bundling lines (plus the
+          # mkdir the patch added for them) AND restore the dependency
+          # line the patch removed: without it the build's library
+          # dependency check fails ("Package dnsmasq-full is missing
+          # dependencies for libnftables.so.1", run 49088986155), even
+          # though nftables-json is installed via firewall4. The
+          # libraries stay in the image via the standalone packages,
           # and dnsmasq's nftset support keeps working. Fail loudly if
           # the patched lines are not found exactly as expected.
           python3 - <<'PY'
@@ -139,8 +145,26 @@ jobs:
           text = "".join(out)
           assert "STAGING_DIR)/usr/lib/lib" not in text, "bundled-lib lines remain"
           assert "define Package/dnsmasq/install" in text, "dnsmasq install section lost"
+          # Restore the nftables-json dependency the patch removed, in
+          # the official conditional form. The patched DEPENDS block
+          # ends with the conntrack line and no continuation backslash.
+          conntrack = "+PACKAGE_dnsmasq_full_conntrack:libnetfilter-conntrack"
+          nftset_dep = "\t+PACKAGE_dnsmasq_full_nftset:nftables-json\n"
+          assert nftset_dep.strip() not in text, "nftables-json dependency already present"
+          count = 0
+          fixed = []
+          for line in text.splitlines(keepends=True):
+              if line.strip() == conntrack:
+                  fixed.append(line.rstrip("\n") + " \\\n")
+                  fixed.append(nftset_dep)
+                  count += 1
+              else:
+                  fixed.append(line)
+          assert count == 1, f"expected 1 conntrack dependency line, restored after {count}"
+          text = "".join(fixed)
+          assert nftset_dep.strip() in text, "nftables-json dependency not restored"
           open(path, "w").write(text)
-          print(f"unbundled dnsmasq-full: removed {removed_libs} lib lines + {removed_mkdir} mkdir line")
+          print(f"unbundled dnsmasq-full: removed {removed_libs} lib lines + {removed_mkdir} mkdir line; restored nftables-json dependency")
           PY
 
       - name: Add custom files and check syntax
