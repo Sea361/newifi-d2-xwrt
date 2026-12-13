@@ -102,6 +102,47 @@ jobs:
             esac
           done
 
+      - name: Unbundle dnsmasq-full libraries (apk file conflict)
+        run: |
+          cd openwrt
+          # Kwrt's dnsmasq.patch bundles four shared libraries from the
+          # staging dir into dnsmasq-full's package (libnftables.so.1,
+          # libjansson.so.4, libnftnl.so.11, libmnl.so.0). Under opkg that
+          # was harmless; under 25.12's apk it is a hard file-ownership
+          # conflict with the standalone lib packages (libmnl0, jansson4,
+          # libnftnl11, nftables-json), which firewall4 and the rest of
+          # the system install anyway (run 49063775509). Remove exactly
+          # the bundling lines (plus the mkdir the patch added for them);
+          # the libraries stay in the image via the standalone packages,
+          # and dnsmasq's nftset support keeps working. Fail loudly if
+          # the patched lines are not found exactly as expected.
+          python3 - <<'PY'
+          libs = ["libnftables.so.1", "libjansson.so.4", "libnftnl.so.11", "libmnl.so.0"]
+          path = "package/network/services/dnsmasq/Makefile"
+          lines = open(path).read().splitlines(keepends=True)
+          out, removed_libs, removed_mkdir = [], 0, 0
+          i = 0
+          while i < len(lines):
+              line = lines[i]
+              if any(f"STAGING_DIR)/usr/lib/{lib} $(1)/usr/lib/{lib}" in line for lib in libs):
+                  removed_libs += 1
+                  i += 1
+                  continue
+              if line.strip() == "$(INSTALL_DIR) $(1)/usr/lib" and i + 1 < len(lines) and any(f"STAGING_DIR)/usr/lib/{lib}" in lines[i + 1] for lib in libs):
+                  removed_mkdir += 1
+                  i += 1
+                  continue
+              out.append(line)
+              i += 1
+          assert removed_libs == 4, f"expected 4 bundled-lib lines, removed {removed_libs}"
+          assert removed_mkdir == 1, f"expected 1 added mkdir line, removed {removed_mkdir}"
+          text = "".join(out)
+          assert "STAGING_DIR)/usr/lib/lib" not in text, "bundled-lib lines remain"
+          assert "define Package/dnsmasq/install" in text, "dnsmasq install section lost"
+          open(path, "w").write(text)
+          print(f"unbundled dnsmasq-full: removed {removed_libs} lib lines + {removed_mkdir} mkdir line")
+          PY
+
       - name: Add custom files and check syntax
         run: |
           cp -a files openwrt/files
