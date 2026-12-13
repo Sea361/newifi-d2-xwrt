@@ -214,6 +214,16 @@ jobs:
           # symlink reverts to the core copy.
           ./scripts/feeds uninstall firewall4 luci-app-ksmbd
           ./scripts/feeds install -p luci luci-app-ksmbd
+          # shellsync (kiddin9 multi-dial helper, DEPENDS kmod-macvlan)
+          # is re-selected by defconfig even with an explicit seed
+          # "not set" (run 49125529394: the only slimming item that
+          # came back; no package in any feed names it in DEPENDS, so
+          # the selector is a hidden Kconfig select). The user removed
+          # single-line multi-dial, so uninstall the feed package:
+          # with no shellsync symbol, defconfig cannot select it, and
+          # the unmet-dependency warning (if any) names the selector
+          # in the log. check-config-kwrt.py keeps it forbidden.
+          ./scripts/feeds uninstall shellsync
 
       - name: Verify required feed packages exist
         run: |
@@ -245,6 +255,9 @@ jobs:
           test -L package/feeds/luci/luci-app-ksmbd || { echo 'luci-app-ksmbd not from luci feed'; ls -la package/feeds/*/luci-app-ksmbd 2>/dev/null || true; exit 1; }
           test ! -e package/feeds/kiddin9/luci-app-ksmbd || { echo 'kiddin9 still provides luci-app-ksmbd'; exit 1; }
           echo "firewall4: core 25.12 copy; luci-app-ksmbd: luci feed copy"
+          # shellsync must stay uninstalled (run 49125529394).
+          test ! -e package/feeds/kiddin9/shellsync || { echo 'shellsync still installed from kiddin9 feed'; exit 1; }
+          echo "shellsync: not installed"
 
       - name: Load configuration and enforce contract
         run: |
