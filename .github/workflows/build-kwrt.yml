@@ -136,6 +136,19 @@ jobs:
           ./scripts/feeds install -p passwall_luci luci-app-passwall
           ./scripts/feeds install -p passwall_packages sing-box smartdns
           ./scripts/feeds install -p awg kmod-amneziawg amneziawg-tools luci-proto-amneziawg
+          # Same override problem, same fix, two more packages (run
+          # 49047452689): kiddin9's firewall4 depends on kmod-nft-nat6
+          # and kmod-nft-fullcone, which do not exist in official 25.12
+          # (netfilter.mk defines neither); kiddin9's luci-app-ksmbd
+          # depends on nbnsd (+ksmbd-hotplug +umdns), which no feed here
+          # provides. The official 25.12 versions depend only on packages
+          # that exist (firewall4: kmod-nft-nat etc.; luci-app-ksmbd:
+          # ksmbd-server only), so uninstall the kiddin9 copies and
+          # reinstall the official ones. firewall4 is a core package
+          # (package/network/config/firewall4): removing its feed
+          # symlink reverts to the core copy.
+          ./scripts/feeds uninstall firewall4 luci-app-ksmbd
+          ./scripts/feeds install -p luci luci-app-ksmbd
 
       - name: Verify required feed packages exist
         run: |
@@ -159,6 +172,14 @@ jobs:
             test -n "$dir" && test -e "$dir/Makefile" || { echo "missing installed feed package: $pkg"; exit 1; }
             echo "installed feed package: $pkg -> $dir"
           done
+          # firewall4 / luci-app-ksmbd must be the official 25.12 versions
+          # (run 49047452689): kiddin9's copies depend on kmod-nft-nat6
+          # and nbnsd, which do not exist in this tree.
+          test ! -e package/feeds/kiddin9/firewall4 || { echo 'kiddin9 still provides firewall4'; exit 1; }
+          test -e package/network/config/firewall4/Makefile || { echo 'core firewall4 missing'; exit 1; }
+          test -L package/feeds/luci/luci-app-ksmbd || { echo 'luci-app-ksmbd not from luci feed'; ls -la package/feeds/*/luci-app-ksmbd 2>/dev/null || true; exit 1; }
+          test ! -e package/feeds/kiddin9/luci-app-ksmbd || { echo 'kiddin9 still provides luci-app-ksmbd'; exit 1; }
+          echo "firewall4: core 25.12 copy; luci-app-ksmbd: luci feed copy"
 
       - name: Load configuration and enforce contract
         run: |
