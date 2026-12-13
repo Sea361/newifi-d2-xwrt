@@ -249,6 +249,19 @@ jobs:
             echo "probe package copied: $dir"
           done
           ls openwrt/package/xwrt-probe/
+          # kiddin9's feed also ships a package named natflow (older,
+          # 20260930). OpenWrt deduplicates by package name and the
+          # feed copy shadowed the probe copy in run 49154028506:
+          # package/xwrt-probe/natflow had no compile target, the
+          # natflow-auth/natflow-hostacl subpackages did not exist,
+          # and the module that failed on the removed
+          # nf_bridge_get_physindev API was kiddin9's old source, not
+          # com.x-wrt's 20261231. Uninstall the feed copy so the
+          # probe copy is the only natflow.
+          cd openwrt
+          ./scripts/feeds uninstall natflow
+          test ! -e package/feeds/kiddin9/natflow || { echo 'kiddin9 natflow still installed, probe copy would be shadowed'; exit 1; }
+          echo "kiddin9 natflow uninstalled; probe natflow is the only natflow"
 
       - name: Verify required feed packages exist
         run: |
