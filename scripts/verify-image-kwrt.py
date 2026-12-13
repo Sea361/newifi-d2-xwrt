@@ -4,7 +4,8 @@
 Kwrt build: official OpenWrt 25.12 + kiddin9 DIY overlay, kernel 6.12.
 AWG is included here (kernel 6.12, proven by the WPR003N stage2 build).
 Added apps: luci-app-wifihistory, luci-app-upnp + miniupnpd,
-luci-app-ksmbd + ksmbd-server.
+luci-app-ksmbd + ksmbd-server, luci-app-natcap + natcapd +
+kmod-natcap (#2 advanced options, probe run 49154028506).
 
 Usage: python3 scripts/verify-image-kwrt.py <bin/targets/ramips/mt7621 dir>
 
@@ -60,6 +61,8 @@ REQUIRED_FILE_MARKERS = [
     "upnp",
     "ksmbd",
     "wifihistory",
+    "natcapd",
+    "natcap.ko",
 ]
 
 FORBIDDEN_MARKERS = [
@@ -194,11 +197,13 @@ def main():
         for pkg in ("sing-box", "frpc", "smartdns", "luci-app-passwall",
                     "kmod-amneziawg", "amneziawg-tools", "luci-proto-amneziawg",
                     "luci-app-upnp", "miniupnpd", "luci-app-ksmbd",
-                    "ksmbd-server", "luci-app-wifihistory"):
+                    "ksmbd-server", "luci-app-wifihistory",
+                    "luci-app-natcap", "natcapd", "kmod-natcap"):
             if pkg not in text:
                 errors.append(f"manifest missing package: {pkg}")
         for pkg in ("luci-app-ddns", "luci-app-sqm", "luci-app-mwan3",
-                    "luci-app-wizard", "kmod-wireguard", "luci-app-passwall2"):
+                    "luci-app-wizard", "kmod-wireguard", "luci-app-passwall2",
+                    "luci-app-natflow-users", "kmod-natflow"):
             if pkg in text:
                 errors.append(f"manifest contains forbidden package: {pkg}")
     else:
