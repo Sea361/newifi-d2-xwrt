@@ -129,3 +129,14 @@ workflow drops `+shellsync` from ppp's DEPENDS after diy.sh and
 also uninstalls the kiddin9 feed package before defconfig.
 Base commits are recorded per artifact set in `openwrt-commit.txt` and
 `kwrt-commit.txt`.
+
+NATCap (#2 advanced options) was added 2026-12-14 after probe run
+49154028506 proved luci-app-natcap + natcapd + kmod-natcap compile
+on kernel 6.12. The workflow copies `natcap` and `luci-app-natcap`
+from x-wrt/com.x-wrt into `package/xwrt-probe/` (no feed, so nothing
+else from that repo can shadow selected packages) and rewrites
+natcapd's `+libustream-ssl` dependency to `+libustream-mbedtls`:
+libustream-ssl does not exist in official 25.12, and apk would
+refuse the package at image install time. NATFlow (#1 user access
+control) is still excluded pending its probe
+(`probe-natflow-natcap.yml`, dispatch only).
