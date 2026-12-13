@@ -118,6 +118,10 @@ Clash API and ACME (user confirmed unused; QUIC/uTLS/WireGuard
 outbound stay). The checker forbids the removed packages and the
 four sing-box options so regressions fail at config time, and the
 workflow always prints a size breakdown (largest rootfs files and
-.apk packages) even when image assembly fails.
+.apk packages) even when image assembly fails. One slimming item,
+shellsync (kiddin9 multi-dial helper), is re-selected by defconfig
+despite an explicit seed "not set" (run 49125529394, caught by the
+checker before compiling); no feed package names it in DEPENDS, so
+the workflow uninstalls the kiddin9 feed package before defconfig.
 Base commits are recorded per artifact set in `openwrt-commit.txt` and
 `kwrt-commit.txt`.
