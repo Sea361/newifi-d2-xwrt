@@ -88,6 +88,18 @@ jobs:
           sed -i "s/^REVISION:=.*/REVISION:=$REVISION_YYYYMMDD/" include/version.mk
           grep '^REVISION:=' include/version.mk
           grep -Eq "^REVISION:=[0-9]{8}$" include/version.mk || { echo "REVISION is not YYYYMMDD after rewrite"; exit 1; }
+          # diy.sh replaces ppp with immortalwrt's, whose Makefile
+          # hard-depends on shellsync (concurrent multi-dial sync
+          # helper; shellsync in turn depends on kmod-macvlan). That
+          # chain is why defconfig kept re-selecting both (runs
+          # 49125529394, 49129664958). ppp.sh only invokes shellsync
+          # when syncdial.config.enabled=1, which this firmware never
+          # sets (user removed single-line multi-dial), so drop the
+          # dependency. Fail loudly if the line is not as expected.
+          grep -n "shellsync" package/network/services/ppp/Makefile
+          sed -i "s/ +shellsync//" package/network/services/ppp/Makefile
+          if grep -q "shellsync" package/network/services/ppp/Makefile; then echo "shellsync still in ppp Makefile"; exit 1; fi
+          grep -A1 "^define Package/ppp$" package/network/services/ppp/Makefile
           cp -Rf ./diy/* ./ || true
           ls devices/ramips_mt7621/patches/ || true
 
