@@ -94,5 +94,11 @@ also writes a dotted-date REVISION (`12.12.2026`) into
 which apk-tools v3 rejects (`~` must be followed by hex digits only),
 so the workflow rewrites REVISION to YYYYMMDD right after diy.sh
 (run 49031924992). The banner/version codename shows that date.
+Kiddin9's feed also overrides firewall4 and luci-app-ksmbd with
+versions newer than this tree (they need kmod-nft-nat6 and nbnsd,
+which do not exist in 25.12), so the workflow uninstalls those two
+copies and reinstalls the official 25.12 versions instead
+(run 49047452689); firewall4 is a core package, so removing its feed
+symlink reverts to the core copy.
 Base commits are recorded per artifact set in `openwrt-commit.txt` and
 `kwrt-commit.txt`.
