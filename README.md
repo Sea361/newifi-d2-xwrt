@@ -88,6 +88,11 @@ feeds are installed after the Kwrt diy.sh step by uninstalling the three
 overlapping packages kiddin9's feed already installed (sing-box, smartdns,
 luci-app-passwall) and reinstalling them from the Passwall feeds: `feeds
 install -f` cannot re-point an already-installed feed package (it only
-overrides core packages), which run 49015145574 proved.
+overrides core packages), which run 49015145574 proved. Kwrt's diy.sh
+also writes a dotted-date REVISION (`12.12.2026`) into
+`include/version.mk`; base-files' APK version becomes `1~12.12.2026`,
+which apk-tools v3 rejects (`~` must be followed by hex digits only),
+so the workflow rewrites REVISION to YYYYMMDD right after diy.sh
+(run 49031924992). The banner/version codename shows that date.
 Base commits are recorded per artifact set in `openwrt-commit.txt` and
 `kwrt-commit.txt`.
