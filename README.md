@@ -99,6 +99,11 @@ versions newer than this tree (they need kmod-nft-nat6 and nbnsd,
 which do not exist in 25.12), so the workflow uninstalls those two
 copies and reinstalls the official 25.12 versions instead
 (run 49047452689); firewall4 is a core package, so removing its feed
-symlink reverts to the core copy.
+symlink reverts to the core copy. Kwrt's dnsmasq.patch also bundles
+four shared libraries into dnsmasq-full; under 25.12's apk that
+collides with the standalone lib packages, so the workflow strips
+just the bundling lines after applying the patches (run 49063775509) —
+the libraries stay in the image via libmnl0/jansson4/libnftnl11/
+nftables-json.
 Base commits are recorded per artifact set in `openwrt-commit.txt` and
 `kwrt-commit.txt`.
