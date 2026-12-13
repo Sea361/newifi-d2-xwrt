@@ -267,6 +267,20 @@ jobs:
           echo "$(nproc) thread compile"
           make -j"$(nproc)" || make -j1 V=s
 
+      # Always report the size breakdown, even when image assembly
+      # fails on the 32,448k limit (run 49105404115): without this,
+      # an oversize failure carries no per-file/per-package data.
+      - name: Report image size breakdown
+        if: always()
+        run: |
+          cd openwrt || exit 0
+          echo "=== largest rootfs files (KiB) ==="
+          du -a build_dir/target-*/root-ramips 2>/dev/null | sort -rn | head -40 || true
+          echo "=== largest .apk packages (bytes) ==="
+          find bin -name '*.apk' -printf '%s %p\n' 2>/dev/null | sort -rn | head -30 || true
+          echo "=== target dir ==="
+          ls -la bin/targets/ramips/mt7621/ 2>/dev/null || true
+
       - name: List, checksum and verify image
         run: |
           ls -lh openwrt/bin/targets/ramips/mt7621/
