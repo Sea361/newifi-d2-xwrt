@@ -40,12 +40,20 @@ REQUIRED_Y = [
     "CONFIG_PACKAGE_miniupnpd-nftables",
     "CONFIG_PACKAGE_luci-app-ksmbd",
     "CONFIG_PACKAGE_ksmbd-server",
+    # NATCap #2 advanced options (probe run 49154028506: compiles on 6.12)
+    "CONFIG_PACKAGE_luci-app-natcap",
+    "CONFIG_PACKAGE_natcapd",
+    "CONFIG_PACKAGE_kmod-natcap",
     "CONFIG_PACKAGE_wpad-mbedtls",
     "CONFIG_PACKAGE_dnsmasq-full",
     "CONFIG_PACKAGE_px5g-mbedtls",
 ]
 
 FORBIDDEN = [
+    # NATFlow #1 not included yet (probe pending); keep it out until
+    # the probe passes and the user decides.
+    "CONFIG_PACKAGE_luci-app-natflow-users",
+    "CONFIG_PACKAGE_kmod-natflow",
     "CONFIG_PACKAGE_kmod-wireguard",
     "CONFIG_PACKAGE_wireguard-tools",
     "CONFIG_PACKAGE_luci-proto-wireguard",
