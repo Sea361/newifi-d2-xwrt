@@ -121,7 +121,11 @@ workflow always prints a size breakdown (largest rootfs files and
 .apk packages) even when image assembly fails. One slimming item,
 shellsync (kiddin9 multi-dial helper), is re-selected by defconfig
 despite an explicit seed "not set" (run 49125529394, caught by the
-checker before compiling); no feed package names it in DEPENDS, so
-the workflow uninstalls the kiddin9 feed package before defconfig.
+checker before compiling): diy.sh replaces ppp with immortalwrt's,
+whose Makefile hard-depends on shellsync (which depends on
+kmod-macvlan — the same chain that forced the macvlan module on).
+ppp.sh only invokes shellsync when syncdial is enabled, so the
+workflow drops `+shellsync` from ppp's DEPENDS after diy.sh and
+also uninstalls the kiddin9 feed package before defconfig.
 Base commits are recorded per artifact set in `openwrt-commit.txt` and
 `kwrt-commit.txt`.
