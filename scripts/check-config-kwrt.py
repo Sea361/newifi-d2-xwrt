@@ -85,6 +85,28 @@ FORBIDDEN = [
     "CONFIG_PACKAGE_wpad-mini",
     "CONFIG_PACKAGE_wpad-basic-mbedtls",
     "CONFIG_PACKAGE_dnsmasq",
+    # Image-size slimming (run 49105404115 oversize): Kwrt default
+    # extras + SmartDNS dashboard + Passwall other-core components.
+    # umdns/kmod-zram are deselected in the seed but not forbidden
+    # here: they are tiny and might be dependency-forced.
+    "CONFIG_PACKAGE_bash",
+    "CONFIG_PACKAGE_nano",
+    "CONFIG_PACKAGE_htop",
+    "CONFIG_PACKAGE_coremark",
+    "CONFIG_PACKAGE_zram-swap",
+    "CONFIG_PACKAGE_swconfig",
+    "CONFIG_PACKAGE_ds-lite",
+    "CONFIG_PACKAGE_wget-ssl",
+    "CONFIG_PACKAGE_block-mount",
+    "CONFIG_PACKAGE_openssh-sftp-server",
+    "CONFIG_PACKAGE_luci-app-footstrap-files",
+    "CONFIG_PACKAGE_luci-app-quickactions",
+    "CONFIG_PACKAGE_luci-app-crontab-wizard",
+    "CONFIG_PACKAGE_shellsync",
+    "CONFIG_PACKAGE_smartdns-ui",
+    "CONFIG_PACKAGE_shadowsocksr-libev-ssr-local",
+    "CONFIG_PACKAGE_shadowsocksr-libev-ssr-redir",
+    "CONFIG_PACKAGE_simple-obfs-client",
 ]
 
 FORBIDDEN_PREFIXES = [
@@ -143,6 +165,26 @@ def main():
             "note: CONFIG_KERNEL_NF_CONNTRACK_CHAIN_EVENTS=y was forced on "
             "by a hidden select; build relies on WERROR-off for patch 952"
         )
+    # sing-box build options (image size, run 49105404115): Tailscale,
+    # gVisor, Clash API and ACME stay off (user confirmed unused
+    # 2026-12-13); QUIC, uTLS and WireGuard outbound stay on for
+    # Hysteria/TUIC/Reality/WG nodes. Fail at config time if the seed
+    # lines did not take, instead of after a 3-hour build.
+    for name in (
+        "CONFIG_SING_BOX_BUILD_TAILSCALE",
+        "CONFIG_SING_BOX_BUILD_GVISOR",
+        "CONFIG_SING_BOX_BUILD_CLASH_API",
+        "CONFIG_SING_BOX_BUILD_ACME",
+    ):
+        if values.get(name) == "y":
+            errors.append(f"{name}=y, want not set (sing-box slimming)")
+    for name in (
+        "CONFIG_SING_BOX_BUILD_QUIC",
+        "CONFIG_SING_BOX_BUILD_UTLS",
+        "CONFIG_SING_BOX_BUILD_WIREGUARD",
+    ):
+        if values.get(name) != "y":
+            errors.append(f"{name}={values.get(name)!r}, want =y")
     for name, value in sorted(values.items()):
         if value in ("y", "m") and any(
             name.startswith(p) for p in FORBIDDEN_PREFIXES
