@@ -76,6 +76,18 @@ jobs:
           export -f git_clone_path
           /bin/bash devices/common/diy.sh
           /bin/bash devices/ramips_mt7621/diy.sh
+          # Kwrt diy.sh writes REVISION:=<MM.DD.YYYY> (dotted date) into
+          # include/version.mk. base-files' APK version becomes
+          # 1~<lastword of REVISION>, and apk-tools v3 only allows a
+          # hex-digit commit hash after '~' (a '.' there is invalid), so
+          # `apk mkpkg` rejects 1~12.12.2026 (run 49031924992). Rewrite
+          # REVISION to YYYYMMDD (digits are valid hex) right after
+          # diy.sh; VERSION_CODE follows REVISION automatically.
+          # Fail loudly if the result is not exactly 8 digits.
+          REVISION_YYYYMMDD="$(date +%Y%m%d)"
+          sed -i "s/^REVISION:=.*/REVISION:=$REVISION_YYYYMMDD/" include/version.mk
+          grep '^REVISION:=' include/version.mk
+          grep -Eq "^REVISION:=[0-9]{8}$" include/version.mk || { echo "REVISION is not YYYYMMDD after rewrite"; exit 1; }
           cp -Rf ./diy/* ./ || true
           ls devices/ramips_mt7621/patches/ || true
 
