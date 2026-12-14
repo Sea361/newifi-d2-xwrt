@@ -238,20 +238,31 @@ jobs:
           ./scripts/feeds uninstall shellsync
 
 
-      - name: Copy X-WRT natcap packages (#2 advanced options)
+      - name: Copy X-WRT natcap + natflow packages (#2 + #1)
         run: |
           git clone --depth 1 https://github.com/x-wrt/com.x-wrt.git xwrt-src
           git -C xwrt-src rev-parse HEAD | tee xwrt-commit.txt
           mkdir -p openwrt/package/xwrt-probe
-          for dir in natcap luci-app-natcap; do
+          for dir in natcap luci-app-natcap natflow urllogger lua-ipops luci-app-natflow luci-app-natflow-users; do
             cp -a "xwrt-src/$dir" "openwrt/package/xwrt-probe/$dir"
-            echo "natcap package copied: $dir"
+            echo "xwrt package copied: $dir"
           done
           # No same-name duplicates may shadow the copied packages
           # (run 49154028506: kiddin9's natflow shadowed the probe
           # copy). Fail loudly if kiddin9 ever ships these names.
-          test ! -e openwrt/package/feeds/kiddin9/natcap || { echo 'kiddin9 natcap would shadow copied natcap'; exit 1; }
-          test ! -e openwrt/package/feeds/kiddin9/luci-app-natcap || { echo 'kiddin9 luci-app-natcap would shadow copied luci-app-natcap'; exit 1; }
+          for dup in natcap luci-app-natcap urllogger lua-ipops luci-app-natflow luci-app-natflow-users; do
+            test ! -e "openwrt/package/feeds/kiddin9/$dup" || { echo "kiddin9 $dup would shadow copied $dup"; exit 1; }
+          done
+          # kiddin9 DOES ship a same-name natflow (older 20260930):
+          # it shadowed the com.x-wrt copy in probe run 49154028506
+          # and failed on the removed nf_bridge_get_physindev API.
+          # Uninstall it so the copied 20261231 stack is the only
+          # natflow (probe run 49161762656 proved this compiles).
+          cd openwrt
+          ./scripts/feeds uninstall natflow
+          test ! -e package/feeds/kiddin9/natflow || { echo 'kiddin9 natflow still installed, copied natflow would be shadowed'; exit 1; }
+          cd ..
+          echo "kiddin9 natflow uninstalled; copied natflow is the only natflow"
           # natcapd DEPENDS on libustream-ssl, which does not exist in
           # official 25.12 (only libustream-mbedtls/-openssl/-wolfssl;
           # probe run 49154028506 warning). Point it at the mbedtls
@@ -303,7 +314,7 @@ jobs:
           cd openwrt
           make defconfig
           cp .config ../defconfig-expanded-kwrt.config
-          grep -E 'CONFIG_TARGET_ramips_mt7621_DEVICE_d-team_newifi-d2=|CONFIG_PACKAGE_sing-box=|CONFIG_PACKAGE_luci-app-passwall=|CONFIG_PACKAGE_kmod-amneziawg=|CONFIG_PACKAGE_luci-app-wifihistory=|CONFIG_PACKAGE_luci-app-natcap=|CONFIG_PACKAGE_natcapd=|CONFIG_PACKAGE_kmod-natcap=' .config || true
+          grep -E 'CONFIG_TARGET_ramips_mt7621_DEVICE_d-team_newifi-d2=|CONFIG_PACKAGE_sing-box=|CONFIG_PACKAGE_luci-app-passwall=|CONFIG_PACKAGE_kmod-amneziawg=|CONFIG_PACKAGE_luci-app-wifihistory=|CONFIG_PACKAGE_luci-app-natcap=|CONFIG_PACKAGE_natcapd=|CONFIG_PACKAGE_kmod-natcap=|CONFIG_PACKAGE_luci-app-natflow-users=|CONFIG_PACKAGE_kmod-natflow=|CONFIG_PACKAGE_natflow-auth=' .config || true
           python3 ../scripts/check-config-kwrt.py .config
 
       - name: Download sources
