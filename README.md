@@ -140,3 +140,13 @@ libustream-ssl does not exist in official 25.12, and apk would
 refuse the package at image install time. NATFlow (#1 user access
 control) is still excluded pending its probe
 (`probe-natflow-natcap.yml`, dispatch only).
+
+NATFlow (#1 user access control) was added 2026-12-14 after probe
+run 49161762656 proved the com.x-wrt stack (luci-app-natflow-users,
+luci-app-natflow, natflow, urllogger, lua-ipops) compiles on kernel
+6.12. The workflow copies those directories into
+`package/xwrt-probe/` alongside the natcap ones and uninstalls
+kiddin9's same-name `natflow` package first: the kiddin9 copy
+(20260930) shadows the com.x-wrt copy (20261231) and fails on the
+removed `nf_bridge_get_physindev` kernel API (probe run
+49154028506).
