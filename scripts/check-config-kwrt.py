@@ -49,8 +49,6 @@ REQUIRED_Y = [
     "CONFIG_PACKAGE_luci-app-natflow",
     "CONFIG_PACKAGE_kmod-natflow",
     "CONFIG_PACKAGE_natflow-auth",
-    "CONFIG_PACKAGE_natflow-hostacl",
-    "CONFIG_PACKAGE_urllogger",
     "CONFIG_PACKAGE_lua-ipops",
     "CONFIG_PACKAGE_wpad-mbedtls",
     "CONFIG_PACKAGE_dnsmasq-full",
@@ -58,6 +56,9 @@ REQUIRED_Y = [
 ]
 
 FORBIDDEN = [
+    # Traffic shaping + web access control removed 2026-12-29
+    "CONFIG_PACKAGE_natflow-hostacl",
+    "CONFIG_PACKAGE_urllogger",
     "CONFIG_PACKAGE_kmod-wireguard",
     "CONFIG_PACKAGE_wireguard-tools",
     "CONFIG_PACKAGE_luci-proto-wireguard",
