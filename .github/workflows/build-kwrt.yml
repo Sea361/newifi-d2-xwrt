@@ -287,7 +287,17 @@ jobs:
           assert "+natflow-hostacl" in t and "+urllogger" in t, "deps not found, upstream changed"
           t = t.replace(" +natflow-hostacl", "").replace(" +urllogger", "")
           assert "natflow-hostacl" not in t and "urllogger" not in t
-          mk.write_text(t)
+          # Its Makefile installs the QoS/hostacl/urllog views by
+          # explicit lines; drop those too or packaging fails.
+          drop_js = ["natflow-qos.js", "hostacl.js", "urllog.js"]
+          kept, removed = [], 0
+          for l in t.splitlines(keepends=True):
+              if any(x in l for x in drop_js) and "INSTALL" in l:
+                  removed += 1
+                  continue
+              kept.append(l)
+          assert removed == 3, f"expected 3 view install lines removed, got {removed}"
+          mk.write_text("".join(kept))
           for rel in [
               "luci-app-natflow-users/htdocs/luci-static/resources/view/network/hostacl.js",
               "luci-app-natflow-users/htdocs/luci-static/resources/view/network/natflow-qos.js",
