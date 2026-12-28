@@ -274,6 +274,51 @@ jobs:
           if grep -q 'libustream-ssl' openwrt/package/xwrt-probe/natcap/Makefile; then echo 'libustream-ssl still present after sed'; exit 1; fi
           echo "natcapd dependency: libustream-ssl -> libustream-mbedtls"
 
+          # Traffic shaping + web access control removal (user
+          # 2026-12-29): keep User Access, drop QoS/hostacl/urllog.
+          # Patch the copied packages: luci-app-natflow-users deps,
+          # menu entries, view/ucitrack files, natflow-auth QoS
+          # install lines. Assertions fail loudly if upstream moves.
+          python3 - <<'PYEOF'
+          import json, pathlib
+          root = pathlib.Path("openwrt/package/xwrt-probe")
+          mk = root / "luci-app-natflow-users/Makefile"
+          t = mk.read_text()
+          assert "+natflow-hostacl" in t and "+urllogger" in t, "deps not found, upstream changed"
+          t = t.replace(" +natflow-hostacl", "").replace(" +urllogger", "")
+          assert "natflow-hostacl" not in t and "urllogger" not in t
+          mk.write_text(t)
+          for rel in [
+              "luci-app-natflow-users/htdocs/luci-static/resources/view/network/hostacl.js",
+              "luci-app-natflow-users/htdocs/luci-static/resources/view/network/natflow-qos.js",
+              "luci-app-natflow-users/htdocs/luci-static/resources/view/status/urllog.js",
+              "luci-app-natflow-users/root/usr/share/ucitrack/luci-app-natflow-hostacl.json",
+              "luci-app-natflow-users/root/usr/share/ucitrack/luci-app-natflow-qos.json",
+              "luci-app-natflow-users/root/usr/share/ucitrack/luci-app-natflow-simple-qos.json",
+          ]:
+              f = root / rel
+              assert f.exists(), f"missing {rel}, upstream changed"
+              f.unlink()
+          menu = root / "luci-app-natflow-users/root/usr/share/luci/menu.d/luci-app-natflow-users.json"
+          d = json.loads(menu.read_text())
+          for key in ["admin/network/qos", "admin/network/hostacl", "admin/status/urllog"]:
+              assert key in d, f"menu entry {key} missing, upstream changed"
+              del d[key]
+          assert "admin/system/users" in d, "User Access menu entry must stay"
+          menu.write_text(json.dumps(d, indent="\t") + "\n")
+          mk = root / "natflow/Makefile"
+          drop = ["natflow-simple-qos.init", "natflow-simple-qos.lua", "natflow-qos.init", "10-natflow-simple-qos.hotplug"]
+          kept, removed = [], 0
+          for l in mk.read_text().splitlines(keepends=True):
+              if any(x in l for x in drop) and "INSTALL" in l:
+                  removed += 1
+                  continue
+              kept.append(l)
+          assert removed == 4, f"expected 4 QoS install lines removed, got {removed}"
+          mk.write_text("".join(kept))
+          print("natflow QoS/hostacl removal patch OK")
+          PYEOF
+
       - name: Verify required feed packages exist
         run: |
           cd openwrt
