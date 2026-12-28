@@ -150,3 +150,13 @@ kiddin9's same-name `natflow` package first: the kiddin9 copy
 (20260930) shadows the com.x-wrt copy (20261231) and fails on the
 removed `nf_bridge_get_physindev` kernel API (probe run
 49154028506).
+
+Traffic shaping and web access control were removed 2026-12-29
+(user decision; User Access stays). The workflow patches the copied
+com.x-wrt packages: luci-app-natflow-users drops its
+natflow-hostacl/urllogger dependencies, the Traffic Shaping / Web
+Access Control / URL Log menu entries and view files are deleted,
+and natflow-auth no longer installs the QoS scripts. Seed and
+checker forbid natflow-hostacl and urllogger. Root password hash
+and Wi-Fi key are preset in the overlay per user decision the same
+day (public repo; move to an Actions secret for the final build).
