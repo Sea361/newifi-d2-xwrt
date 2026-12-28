@@ -103,6 +103,27 @@ jobs:
           cp -Rf ./diy/* ./ || true
           ls devices/ramips_mt7621/patches/ || true
 
+      - name: Verify diy.sh patch downloads (fail fast on 503)
+        # Kwrt diy.sh wgets three patches without error handling; a
+        # transient 503 once left nftables patched but libnftnl not,
+        # failing the build an hour in. Re-download any missing or
+        # empty patch with retries and fail here instead.
+        run: |
+          set -e
+          cd openwrt
+          check_patch() {
+            url="$1"; dest="$2"
+            if [ ! -s "$dest" ]; then
+              echo "missing/empty: $dest - re-downloading"
+              curl -fL --retry 5 --retry-delay 10 -o "$dest" "$url"
+            fi
+            test -s "$dest" || { echo "ERROR: $dest still missing/empty"; exit 1; }
+            echo "ok: $dest ($(stat -c%s "$dest") bytes)"
+          }
+          check_patch "https://github.com/immortalwrt/immortalwrt/raw/refs/heads/openwrt-25.12/package/network/utils/nftables/patches/002-nftables-add-fullcone-expression-support.patch" "package/network/utils/nftables/patches/002-nftables-add-fullcone-expression-support.patch"
+          check_patch "https://github.com/immortalwrt/immortalwrt/raw/refs/heads/openwrt-25.12/package/libs/libnftnl/patches/001-libnftnl-add-fullcone-expression-support.patch" "package/libs/libnftnl/patches/001-libnftnl-add-fullcone-expression-support.patch"
+          check_patch "https://github.com/coolsnowwolf/lede/raw/refs/heads/master/package/system/fstools/patches/0200-ntfs3-with-utf8.patch" "package/system/fstools/patches/0200-ntfs3-with-utf8.patch"
+
       - name: Apply Kwrt patches
         run: |
           cd openwrt
