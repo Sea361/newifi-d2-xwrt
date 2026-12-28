@@ -2,11 +2,15 @@
 # Newifi D2 custom defaults, runs once at first boot.
 # Hostname, LAN address, LAN IPv6 off, SYN-flood protection off,
 # HTTPS redirect, wireless preset reinforcement.
-# NOTE: no passwords are preset in this file. Set a root password and a Wi-Fi password in LuCI right after the first boot.
+# Root password hash and Wi-Fi key are preset per user decision
+# 2026-12-29 (repo is public; move to Actions secret for final build).
 # Wireless is configured by detected radio path, not by radio number:
 # pcie slot 00:00.0 / 01:00.0 is the 5 GHz radio, 00:01.0 / 02:00.0 is 2.4 GHz.
 # A wifi-device with no path cannot match hardware, so it is disabled
 # instead of being deleted, to avoid deleting a real radio if numbering moves.
+
+# Root password (SHA512-crypt hash preset)
+sed -i 's|^root:[^:]*:|root:$6$iO/JDQVtO3lwb1ML$P7WAWyc4v4s7vzzlcNcADRMjAbtlgHvbZGvUHEz7AuFJcfcsi0hSOrHI5Jl4ciLMA5f98Vz9vEy/.boT.rEYb1:|' /etc/shadow
 
 # Hostname
 uci set system.@system[0].hostname='iKuai'
@@ -59,7 +63,7 @@ for dev in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^=.]*\)=wif
 	fi
 done
 
-# Wireless interfaces: same SSID (open, no encryption) on every interface whose radio is enabled. Set a Wi-Fi password after flashing.
+# Wireless interfaces: same SSID, WPA2/WPA3 mixed encryption, preset key.
 for iface in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^=.]*\)=wifi-iface/\1/p"); do
 	dev="$(uci get wireless."$iface".device 2>/dev/null || echo '')"
 	if [ -n "$dev" ]; then
@@ -72,7 +76,8 @@ for iface in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^=.]*\)=w
 	uci set wireless."$iface".network='lan' 2>/dev/null || true
 	uci set wireless."$iface".mode='ap' 2>/dev/null || true
 	uci set wireless."$iface".ssid='iKuai' 2>/dev/null || true
-	uci set wireless."$iface".encryption='none' 2>/dev/null || true
+	uci set wireless."$iface".encryption='sae-mixed' 2>/dev/null || true
+	uci set wireless."$iface".key='88888888' 2>/dev/null || true
 	uci set wireless."$iface".disabled='0' 2>/dev/null || true
 done
 uci commit wireless 2>/dev/null || true
