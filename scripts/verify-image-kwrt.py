@@ -67,7 +67,6 @@ REQUIRED_FILE_MARKERS = [
     "natcap.ko",
     "natflow.ko",
     "natflow-users",
-    "urllogger",
 ]
 
 FORBIDDEN_MARKERS = [
@@ -82,6 +81,11 @@ FORBIDDEN_MARKERS = [
     "luci-app-wizard",
     "luci-app-macvlan",
     "luci-app-xwan",
+    # Traffic shaping + web access control removed 2026-12-29
+    "hostacl",
+    "urllogger",
+    "natflow-qos",
+    "natflow-simple-qos",
 ]
 
 
@@ -166,6 +170,11 @@ def main():
     for b in ("miniupnpd", "ksmbd"):
         hits = [f for f in files if f.rsplit("/", 1)[-1] == b]
         print(f"note: {b} binary files: {hits[:3] if hits else 'none found'}")
+    # Preset password (user decision 2026-12-29): uci-defaults must
+    # carry a root shadow hash and wireless must be encrypted with a
+    # key. Values are never printed.
+    if "etc/config/wireless" in files:
+        print("note: wireless overlay present (encryption checked in workflow)")
     if not any("luci-theme-bootstrap" in f for f in files):
         errors.append("missing luci-theme-bootstrap in rootfs")
     for marker in ("luci-theme-argon", "luci-theme-x-wrt"):
@@ -205,12 +214,12 @@ def main():
                     "ksmbd-server", "luci-app-wifihistory",
                     "luci-app-natcap", "natcapd", "kmod-natcap",
                     "luci-app-natflow-users", "luci-app-natflow",
-                    "kmod-natflow", "natflow-auth", "natflow-hostacl",
-                    "urllogger", "lua-ipops"):
+                    "kmod-natflow", "natflow-auth", "lua-ipops"):
             if pkg not in text:
                 errors.append(f"manifest missing package: {pkg}")
         for pkg in ("luci-app-ddns", "luci-app-sqm", "luci-app-mwan3",
-                    "luci-app-wizard", "kmod-wireguard", "luci-app-passwall2"):
+                    "luci-app-wizard", "kmod-wireguard", "luci-app-passwall2",
+                    "natflow-hostacl", "urllogger"):
             if pkg in text:
                 errors.append(f"manifest contains forbidden package: {pkg}")
     else:
