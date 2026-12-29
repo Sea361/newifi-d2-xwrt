@@ -305,24 +305,26 @@ jobs:
           root = pathlib.Path("openwrt/package/xwrt-probe")
           mk = root / "luci-app-natflow-users/Makefile"
           t = mk.read_text()
-          assert "+natflow-hostacl" in t and "+urllogger" in t, "deps not found, upstream changed"
-          t = t.replace(" +natflow-hostacl", "").replace(" +urllogger", "")
-          assert "natflow-hostacl" not in t and "urllogger" not in t
+          assert "+natflow-hostacl" in t and "+urllogger" in t and "+natflow-dpi-usage" in t, "deps not found, upstream changed"
+          t = t.replace(" +natflow-hostacl", "").replace(" +urllogger", "").replace(" +natflow-dpi-usage", "")
+          assert "natflow-hostacl" not in t and "urllogger" not in t and "natflow-dpi-usage" not in t
           # Its Makefile installs the QoS/hostacl/urllog views by
           # explicit lines; drop those too or packaging fails.
-          drop_js = ["natflow-qos.js", "hostacl.js", "urllog.js"]
+          drop_js = ["natflow-qos.js", "hostacl.js", "urllog.js", "natflow-dpi.js", "natflow-dpi.css", "dpi-usage.mjs", "dpi-users.mjs"]
           kept, removed = [], 0
           for l in t.splitlines(keepends=True):
               if any(x in l for x in drop_js) and "INSTALL" in l:
                   removed += 1
                   continue
               kept.append(l)
-          assert removed == 3, f"expected 3 view install lines removed, got {removed}"
+          assert removed == 7, f"expected 7 view install lines removed, got {removed}"
           mk.write_text("".join(kept))
           for rel in [
               "luci-app-natflow-users/htdocs/luci-static/resources/view/network/hostacl.js",
               "luci-app-natflow-users/htdocs/luci-static/resources/view/network/natflow-qos.js",
               "luci-app-natflow-users/htdocs/luci-static/resources/view/status/urllog.js",
+              "luci-app-natflow-users/htdocs/luci-static/resources/view/network/natflow-dpi.js",
+              "luci-app-natflow-users/htdocs/luci-static/resources/view/network/natflow-dpi.css",
               "luci-app-natflow-users/root/usr/share/ucitrack/luci-app-natflow-hostacl.json",
               "luci-app-natflow-users/root/usr/share/ucitrack/luci-app-natflow-qos.json",
               "luci-app-natflow-users/root/usr/share/ucitrack/luci-app-natflow-simple-qos.json",
@@ -332,20 +334,20 @@ jobs:
               f.unlink()
           menu = root / "luci-app-natflow-users/root/usr/share/luci/menu.d/luci-app-natflow-users.json"
           d = json.loads(menu.read_text())
-          for key in ["admin/network/qos", "admin/network/hostacl", "admin/status/urllog"]:
+          for key in ["admin/network/qos", "admin/network/hostacl", "admin/status/urllog", "admin/network/natflow-dpi"]:
               assert key in d, f"menu entry {key} missing, upstream changed"
               del d[key]
           assert "admin/system/users" in d, "User Access menu entry must stay"
           menu.write_text(json.dumps(d, indent="\t") + "\n")
           mk = root / "natflow/Makefile"
-          drop = ["natflow-simple-qos.init", "natflow-simple-qos.lua", "natflow-qos.init", "10-natflow-simple-qos.hotplug"]
+          drop = ["natflow-simple-qos.init", "natflow-simple-qos.lua", "natflow-qos.init", "10-natflow-simple-qos.hotplug", "natflow-dpi.init", "natflow-dpi.json"]
           kept, removed = [], 0
           for l in mk.read_text().splitlines(keepends=True):
               if any(x in l for x in drop) and "INSTALL" in l:
                   removed += 1
                   continue
               kept.append(l)
-          assert removed == 4, f"expected 4 QoS install lines removed, got {removed}"
+          assert removed == 6, f"expected 6 QoS/DPI install lines removed, got {removed}"
           mk.write_text("".join(kept))
           print("natflow QoS/hostacl removal patch OK")
           PYEOF
