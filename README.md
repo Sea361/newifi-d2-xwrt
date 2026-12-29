@@ -160,3 +160,8 @@ and natflow-auth no longer installs the QoS scripts. Seed and
 checker forbid natflow-hostacl and urllogger. Root password hash
 and Wi-Fi key are preset in the overlay per user decision the same
 day (public repo; move to an Actions secret for the final build).
+Application recognition (natflow DPI) was also removed 2026-12-29
+(user decision after flashing): menu entry, view files, the
+natflow-dpi-usage dependency and the DPI init/ucitrack lines are
+patched out the same way; seed and checker forbid
+natflow-dpi-usage/reader.
