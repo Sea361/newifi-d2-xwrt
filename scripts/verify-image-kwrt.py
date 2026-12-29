@@ -86,6 +86,7 @@ FORBIDDEN_MARKERS = [
     "urllogger",
     "natflow-qos",
     "natflow-simple-qos",
+    "natflow-dpi",
 ]
 
 
@@ -219,7 +220,8 @@ def main():
                 errors.append(f"manifest missing package: {pkg}")
         for pkg in ("luci-app-ddns", "luci-app-sqm", "luci-app-mwan3",
                     "luci-app-wizard", "kmod-wireguard", "luci-app-passwall2",
-                    "natflow-hostacl", "urllogger"):
+                    "natflow-hostacl", "urllogger", "natflow-dpi-usage",
+                    "natflow-dpi-reader"):
             if pkg in text:
                 errors.append(f"manifest contains forbidden package: {pkg}")
     else:
